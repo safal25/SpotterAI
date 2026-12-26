@@ -1,7 +1,8 @@
 import { withUser } from "@/lib/api";
 import { isDate } from "@/lib/dates";
 import { transcribe } from "@/lib/sarvam";
-import { loggableSlot, UserError } from "@/lib/store";
+import { expectedFor, loggableSlot, UserError } from "@/lib/store";
+import { fixSoundAlikes } from "@/lib/voice/entries";
 import { parseLog } from "@/lib/voice/parse-log";
 
 export const maxDuration = 60;
@@ -24,5 +25,8 @@ export const POST = (req: Request) =>
       transcript = await transcribe(userId, audio, `log.${ext}`, day.exercises.map((e) => e.name));
     }
     if (!transcript) throw new UserError("We couldn't hear any words. Try again a little closer to the phone.");
-    return Response.json({ transcript, ...(await parseLog(userId, transcript, day.exercises)) });
+    const [parsed, expected] = await Promise.all([parseLog(userId, transcript, day.exercises), expectedFor(userId, day)]);
+    // Typed text says exactly what was meant, so only speech gets corrected.
+    const fixed = typed ? { entries: parsed.entries, notes: [] } : fixSoundAlikes(parsed.entries, expected);
+    return Response.json({ transcript, entries: fixed.entries, unclear: parsed.unclear, notes: [...fixed.notes, ...parsed.notes] });
   });

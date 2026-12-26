@@ -26,13 +26,14 @@ Local Postgres for development. Neon Free (Singapore) and Vercel Hobby for the l
 ## How it's built
 - `data/rules.ts`: the only facts the app may cite. Each rule is marked `source` or `house`.
 - `data/pools.ts`: hand-picked exercises per movement, tagged by equipment, level and joints loaded.
-- `lib/plan`: code builds the week, `sarvam-105b` picks exercises, `validate.ts` has the final say. Every change goes through `edit.ts`.
+- `lib/plan`: code builds the week, `sarvam-105b` picks exercises, `reasons.ts` explains them (never the model, it made reasons up), `validate.ts` has the final say. Every change goes through `edit.ts`.
 - `lib/coach`: next targets, streak and calories. Pure functions, no model.
-- `lib/sarvam.ts`: the only file that calls Sarvam. Must keep working when Sarvam is down.
+- `lib/voice`: the model copies out the numbers it heard, code builds the sets. `numbers.ts` rejects any number nobody said.
+- `lib/sarvam.ts`: the only file that calls Sarvam. Our account allows about 10 calls at once, then 1 a second, shared by all users. Must keep working when Sarvam is down.
 - Dates are `YYYY-MM-DD` strings in Indian time (`lib/dates.ts`).
 
 ## Commands
-`npm run check` runs types, lint and tests together. `npm run eval:plans` and `npm run eval:voice` call the real Sarvam API.
+`npm run check` runs types, lint and tests together. `npm run eval:plans`, `eval:voice` and `eval:chat` call the real Sarvam API. Run them one at a time because they share the rate limit.
 After changing `db/schema.ts`: `npm run db:generate`, then `npm run db:migrate`.
 
 ## Decisions

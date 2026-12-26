@@ -4,6 +4,7 @@ import { SarvamAIClient, type SarvamAI } from "sarvamai";
 import { z } from "zod";
 import { aiUsage, db } from "@/db";
 import { today } from "./dates";
+import { retryWhenBusy } from "./retry";
 
 /** Every Sarvam call goes through this file. */
 export class SarvamError extends Error {
@@ -38,12 +39,12 @@ async function spend(userId: string, calls = 1) {
     throw new SarvamError("You've used today's coach requests. Logging by tap still works.", "limit");
 }
 
-async function guarded<T>(what: string, run: () => Promise<T>): Promise<T> {
+async function guarded<T>(what: string, run: () => Promise<T>, patienceMs = 6000): Promise<T> {
   try {
-    return await run();
+    return await retryWhenBusy(run, patienceMs);
   } catch (e) {
     if (e instanceof SarvamError) throw e;
-    console.error(`Sarvam ${what} failed:`, e instanceof Error ? e.message : e);
+    console.error(`Sarvam ${what} failed:`, e instanceof Error ? e.message.replace(/\s+/g, " ").slice(0, 300) : e);
     throw new SarvamError(`Sarvam ${what} failed`, "unavailable");
   }
 }
@@ -59,16 +60,19 @@ type ChatInput = {
   tools?: Tool[];
   schema?: { name: string; shape: z.ZodType };
   timeoutSec?: number;
+  maxTokens?: number;
+  /** How long to keep retrying while Sarvam is busy */
+  patienceMs?: number;
 };
 
-async function chat({ userId, messages, think, tools, schema, timeoutSec = 45 }: ChatInput) {
+async function chat({ userId, messages, think, tools, schema, timeoutSec = 30, maxTokens = MAX_TOKENS, patienceMs }: ChatInput) {
   await spend(userId);
   return guarded("chat", async () => {
     const res = await sarvam().chat.completionsV2(
       {
         model: "sarvam-105b",
         messages,
-        max_tokens: MAX_TOKENS,
+        max_tokens: maxTokens,
         temperature: think ? 0.5 : 0,
         // The docs turn reasoning off with null, which the SDK's types leave out.
         reasoning_effort: (think ? "low" : null) as SarvamAI.ReasoningEffort,
@@ -87,12 +91,12 @@ async function chat({ userId, messages, think, tools, schema, timeoutSec = 45 }:
           : {}),
         stream: false,
       },
-      { timeoutInSeconds: timeoutSec, maxRetries: 1 },
+      { timeoutInSeconds: timeoutSec, maxRetries: 0 },
     );
     const choice = res.choices[0];
     if (!choice) throw new Error("empty response");
     return choice;
-  });
+  }, patienceMs);
 }
 
 /** Asks for JSON and checks it against the schema before returning it. */
@@ -100,11 +104,20 @@ export async function askJson<T extends z.ZodType>(
   input: Omit<ChatInput, "tools" | "schema"> & { name: string; shape: T },
 ): Promise<z.infer<T>> {
   const { name, shape, ...rest } = input;
-  const choice = await chat({ ...rest, schema: { name, shape } });
-  return guarded("reply check", async () => {
-    if (!choice.message.content) throw new Error(`no content, finish reason ${choice.finish_reason}`);
-    return shape.parse(JSON.parse(choice.message.content));
-  });
+  const ask = async () => {
+    const { message, finish_reason } = await chat({ ...rest, schema: { name, shape } });
+    try {
+      return shape.safeParse(JSON.parse(message.content ?? ""));
+    } catch {
+      return { success: false as const, error: new Error(`invalid JSON, finish reason ${finish_reason}`) };
+    }
+  };
+  // The model occasionally returns a broken reply. A second try nearly always works.
+  let reply = await ask();
+  if (!reply.success) reply = await ask();
+  if (reply.success) return reply.data;
+  console.error(`Sarvam ${name} reply was unusable:`, reply.error.message.slice(0, 300));
+  throw new SarvamError("Sarvam returned an unusable reply", "unavailable");
 }
 
 export async function askWithTools(input: Omit<ChatInput, "schema" | "tools"> & { tools: Tool[] }) {
@@ -123,7 +136,7 @@ export async function transcribe(userId: string, audio: Blob, filename: string, 
         language_code: "unknown",
         keyterms,
       },
-      { timeoutInSeconds: 30, maxRetries: 1 },
+      { timeoutInSeconds: 20, maxRetries: 0 },
     );
     return res.transcript.trim();
   });
@@ -135,7 +148,7 @@ export async function speak(userId: string, text: string) {
   return guarded("text to speech", async () => {
     const res = await sarvam().textToSpeech.convert(
       { text: text.slice(0, 600), language_code: "en-IN", model: "bulbul:v4-flash", speaker: "ishita_enhi_companion", output_audio_codec: "mp3" },
-      { timeoutInSeconds: 20, maxRetries: 1 },
+      { timeoutInSeconds: 15, maxRetries: 0 },
     );
     return Buffer.from(res.audios.join(""), "base64");
   });

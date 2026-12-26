@@ -7,7 +7,9 @@ import { estimateBurn, sessionMinutes } from "./coach/calories";
 import { nextTarget, type LoggedSet } from "./coach/progression";
 import { computeStreak, nextScheduled, scheduledDates, type PlanPeriod, type Streak } from "./coach/streak";
 import { addDays, today, weekdayOf } from "./dates";
+import { loadType } from "./exercises";
 import type { Profile } from "./profile";
+import type { Expected } from "./voice/entries";
 
 export type PlanRow = typeof plans.$inferSelect;
 export type WorkoutRow = typeof workouts.$inferSelect;
@@ -242,6 +244,22 @@ export async function finishWorkout(userId: string, scheduledFor: string): Promi
         .values({ userId, exerciseId, ...set })
         .onConflictDoUpdate({ target: [targets.userId, targets.exerciseId], set });
   });
+}
+
+/** The weight each lift should be near, used to catch misheard numbers. */
+export async function expectedFor(userId: string, day: PlanDay): Promise<Expected[]> {
+  const ids = day.exercises.map((e) => e.exerciseId);
+  const goals = await db
+    .select({ exerciseId: targets.exerciseId, weightKg: targets.weightKg })
+    .from(targets)
+    .where(and(eq(targets.userId, userId), inArray(targets.exerciseId, ids)));
+  return day.exercises.map(({ exerciseId, name, unit }) => ({
+    exerciseId,
+    name,
+    unit,
+    weightKg: goals.find((g) => g.exerciseId === exerciseId)?.weightKg ?? null,
+    barbell: loadType(exerciseId) === "barbell",
+  }));
 }
 
 /** What to show once a workout is finished. */

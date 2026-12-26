@@ -4,7 +4,7 @@ import { saveVoice } from "@/lib/actions";
 import { setsText, type VoiceEntry } from "@/lib/voice/entries";
 
 type Log = { exerciseId: string; setNo: number; reps: number; weightKg: number | null };
-type Heard = { transcript: string; entries: VoiceEntry[]; unclear: string[]; finished: boolean };
+type Heard = { transcript: string; entries: VoiceEntry[]; unclear: string[]; notes: string[] };
 type Stage = "idle" | "starting" | "recording" | "reading" | "review" | "saving";
 
 const MAX_MS = 29_000; // Sarvam accepts up to 30 seconds
@@ -147,6 +147,7 @@ export function Voice({ scheduledFor, items, onSaved }: {
             ) : (
               <p className="mt-2">No sets found. Try saying the exercise, the weight, the sets and the reps.</p>
             )}
+            {heard.notes.map((n) => <p key={n} className="mt-2 rounded-lg bg-yellow px-3 py-2">{n}</p>)}
             {heard.unclear.length > 0 && <p className="mt-2 text-red">Not sure about: {heard.unclear.join(", ")}</p>}
             {heard.entries.length > 0 && (
               <button type="button" className="btn mt-3 w-full bg-ink text-white" disabled={stage === "saving"} onClick={() => void save()}>

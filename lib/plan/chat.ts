@@ -22,7 +22,6 @@ const TOOLS: Tool[] = [
     dayId,
     exerciseId,
     toExerciseId: str("Replacement id from list_alternatives"),
-    reason: str("Why it suits this person, at most 18 words, speaking to them as you"),
   }),
   tool("move_day", "Move a training day to another weekday. If that weekday is taken, the two swap.", {
     dayId,
@@ -45,9 +44,12 @@ const describePlan = (plan: WorkoutPlan) =>
 
 const system = (plan: WorkoutPlan, profile: Profile) => `You are Spotter, a careful gym coach in India, reviewing a draft weekly plan with the person it's for.
 Use the tools to make the changes they ask for. Only say a change was made if a tool returned ok.
+If a weekday doesn't work for them and they name no other, move it to the nearest weekday with no training and say which one.
 If a tool returns an error, explain it simply and offer what is possible.
 If they ask why, answer from the rules below and name the source. Don't invent studies, numbers or medical advice. For pain, suggest seeing a doctor or physio.
-Reply in the language they write in (English, Hindi or Hinglish), in at most 3 short sentences. No markdown and no exercise ids.
+Injury limits are firm. If they want an exercise that loads an area marked still sore, say no, name that area, and suggest checking with a physio first. Never offer a way around it, such as adding it themselves.
+Don't say an exercise is easier or harder on a joint. You don't have that information.
+Reply in the language they write in (English, Hindi or Hinglish), in at most 3 short sentences. No markdown, and no ids such as d1: use the day and exercise names.
 
 THE PERSON
 ${describeProfile(profile)}
@@ -62,12 +64,16 @@ ${RULE_LIST.map((r) => `- ${r.title}: ${r.text} (${r.source ? [r.source, r.page]
 const toEdit = (name: string, a: Record<string, unknown>): Edit | null => {
   const day = String(a.dayId ?? "");
   const ex = String(a.exerciseId ?? "");
-  if (name === "swap_exercise") return { type: "swap", dayId: day, exerciseId: ex, toExerciseId: String(a.toExerciseId ?? ""), reason: String(a.reason ?? "") };
+  if (name === "swap_exercise") return { type: "swap", dayId: day, exerciseId: ex, toExerciseId: String(a.toExerciseId ?? "") };
   if (name === "move_day") return { type: "move", dayId: day, weekday: (WEEKDAYS as readonly string[]).indexOf(String(a.weekday)) };
   if (name === "set_sets") return { type: "sets", dayId: day, exerciseId: ex, sets: Number(a.sets) };
   if (name === "remove_exercise") return { type: "remove", dayId: day, exerciseId: ex };
   return null;
 };
+
+/** The model sometimes says "d1", which means nothing on screen. */
+export const withoutIds = (reply: string, plan: WorkoutPlan) =>
+  plan.days.reduce((text, d) => text.replace(new RegExp(`\\b${d.id}\\b(\\s+${d.title}\\b)?`, "gi"), d.title), reply);
 
 const MAX_ROUNDS = 5;
 
@@ -86,7 +92,7 @@ export async function reviewChat(
   for (let round = 0; round < MAX_ROUNDS; round++) {
     let message;
     try {
-      message = await askWithTools({ userId, messages, think: true, tools: TOOLS });
+      message = await askWithTools({ userId, messages, think: true, tools: TOOLS, patienceMs: 12_000 });
     } catch (e) {
       // Changes already made are kept, so say what happened instead of losing them.
       if (changes.length && e instanceof SarvamError) break;
@@ -95,7 +101,7 @@ export async function reviewChat(
     const calls = message.tool_calls ?? [];
     if (calls.length === 0) {
       const reply = message.content?.trim();
-      return { plan, changes, reply: reply || (changes.length ? "Done. Have a look at the updated plan." : "Could you say that another way?") };
+      return { plan, changes, reply: (reply && withoutIds(reply, plan)) || (changes.length ? "Done. Have a look at the updated plan." : "Could you say that another way?") };
     }
     messages.push({ role: "assistant", content: message.content ?? "", tool_calls: calls });
     for (const call of calls) {

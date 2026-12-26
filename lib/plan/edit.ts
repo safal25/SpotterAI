@@ -1,6 +1,6 @@
 import { WEEKDAYS } from "@/lib/dates";
 import type { Profile } from "@/lib/profile";
-import { defaultReason, toPlanned } from "./assemble";
+import { toPlanned } from "./assemble";
 import { candidatesFor } from "./candidates";
 import { dayMinutes } from "./skeleton";
 import { SLOTS, type PlanDay, type PlannedExercise, type WorkoutPlan } from "./types";
@@ -8,7 +8,7 @@ import { validatePlan } from "./validate";
 
 /** Every way a plan can change, used by both the coach's tools and the buttons. */
 export type Edit =
-  | { type: "swap"; dayId: string; exerciseId: string; toExerciseId: string; reason?: string }
+  | { type: "swap"; dayId: string; exerciseId: string; toExerciseId: string }
   | { type: "move"; dayId: string; weekday: number }
   | { type: "sets"; dayId: string; exerciseId: string; sets: number }
   | { type: "remove"; dayId: string; exerciseId: string };
@@ -61,7 +61,7 @@ export function applyEdit(plan: WorkoutPlan, profile: Profile, edit: Edit): Edit
         };
       const base = plan.days.flatMap((d) => d.exercises).find((e) => SLOTS[e.slot].kind === SLOTS[ex.slot].kind && e.unit === "reps");
       const reps = ex.unit === "reps" ? ex : { repLow: base?.repLow ?? 10, repHigh: base?.repHigh ?? 15 };
-      const swapped = toPlanned({ ...ex, repLow: reps.repLow, repHigh: reps.repHigh }, c, edit.reason ?? defaultReason(ex.slot));
+      const swapped = toPlanned({ ...ex, repLow: reps.repLow, repHigh: reps.repHigh }, c, profile);
       exercises = day.exercises.map((e) => (e === ex ? swapped : e));
       change = `${day.title}: ${ex.name} → ${swapped.name}`;
     } else if (edit.type === "sets") {

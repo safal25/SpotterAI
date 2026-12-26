@@ -1,10 +1,9 @@
-/** Builds plans for six varied people with the real model, all at once, and checks each one. */
+/** Builds plans for six varied people with the real model. Any exercise the model didn't pick is a failure. */
 import { profileSchema } from "@/lib/profile";
-import { generatePlan } from "@/lib/plan/generate";
+import { buildPlan } from "@/lib/plan/generate";
 import { validatePlan } from "@/lib/plan/validate";
-import { withTempUser } from "./_user";
+import { paced, withTempUser } from "./_user";
 
-process.env.AI_CALLS_PER_DAY ??= "500";
 const base = { age: 28, heightCm: 170, weightKg: 70, goal: "muscle", experience: "beginner", equipment: "gym", daysPerWeek: 3, hoursPerDay: 1, diet: "veg" };
 const PEOPLE: Record<string, object> = {
   "gym beginner": {},
@@ -16,18 +15,15 @@ const PEOPLE: Record<string, object> = {
 };
 
 void withTempUser(async (userId) => {
-  const results = await Promise.all(
-    Object.entries(PEOPLE).map(async ([name, over]) => {
+  const results = await paced(Object.entries(PEOPLE), 2000, async ([name, over]) => {
       const profile = profileSchema.parse({ ...base, ...over });
       const started = Date.now();
-      const plan = await generatePlan(userId, profile, 0);
+      const { plan, used } = await buildPlan(userId, profile, 0);
       const problems = validatePlan(plan, profile);
-      const reasons = plan.days.flatMap((d) => d.exercises.map((e) => e.reason));
-      const long = reasons.filter((r) => r.split(/\s+/).length > 30).length;
-      const ok = problems.length === 0 && plan.pickedBy === "sarvam-105b";
-      console.log(`${ok ? "PASS" : "FAIL"} ${name}: ${Date.now() - started} ms, picked by ${plan.pickedBy}, ${long} long reasons${problems.length ? `, ${problems.join(" ")}` : ""}\n     "${reasons[0]}"`);
+      const picks = plan.days.flatMap((d) => d.exercises);
+      const ok = problems.length === 0 && used === picks.length;
+      console.log(`${ok ? "PASS" : "FAIL"} ${name}: ${Date.now() - started} ms, ${picks.length} exercises, ${used} picked by the model${problems.length ? `, ${problems.join(" ")}` : ""}\n${picks.slice(0, 5).map((e) => `     ${e.name}: ${e.reason}`).join("\n")}`);
       return ok;
-    }),
-  );
+  });
   return results.every(Boolean);
 });

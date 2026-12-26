@@ -7,39 +7,83 @@ export const parsedShape = (ids: string[]) =>
   z.object({
     entries: z.array(
       z.object({
-        exerciseId: z.enum([UNKNOWN, ...ids]),
         heard: z.string(),
-        sets: z.number(),
-        reps: z.number(),
+        exerciseId: z.enum([UNKNOWN, ...ids]),
         weightKg: z.number().nullable(),
+        /** Only if they said how many sets */
+        setCount: z.number().nullable(),
+        /** The rep numbers they said, in order */
+        reps: z.array(z.number()),
       }),
     ),
-    finished: z.boolean(),
   });
 export type Parsed = z.infer<ReturnType<typeof parsedShape>>;
 
 export type VoiceEntry = { exerciseId: string; sets: { reps: number; weightKg: number | null }[] };
-export type VoiceResult = { entries: VoiceEntry[]; unclear: string[]; finished: boolean };
+export type VoiceResult = { entries: VoiceEntry[]; unclear: string[]; notes: string[] };
+
+export type Expected = { exerciseId: string; name: string; unit: "reps" | "sec"; weightKg: number | null; barbell: boolean };
 
 const okReps = (n: number) => Number.isFinite(n) && n >= 1 && n <= 600;
 const okWeight = (n: number | null) => n === null || (Number.isFinite(n) && n >= 0 && n <= 500);
 
-/** Expands "3 sets of 8" into sets, joins repeats, and sets aside anything that doesn't add up. */
-export function cleanEntries(parsed: Parsed): VoiceResult {
+/**
+ * Turns the numbers that were said into one rep count per set, or null if they don't add up.
+ * The model is good at copying numbers and bad at repeating them, so the repeating happens here.
+ */
+export function expandSets(setCount: number | null, reps: number[]): number[] | null {
+  if (!reps.length) return null;
+  const same = reps.every((r) => r === reps[0]);
+  if (same && setCount !== null) return setCount >= 1 && setCount <= 10 ? Array(Math.round(setCount)).fill(reps[0]) : null;
+  // "3 sets, 8 and 6" could mean several things, so ask instead of guessing.
+  if (setCount !== null && setCount !== 1 && setCount !== reps.length) return null;
+  return reps.length <= 10 ? reps : null;
+}
+
+/** Joins repeats of a lift, and sets aside anything that doesn't add up. */
+export function cleanEntries(parsed: Parsed): Omit<VoiceResult, "notes"> {
   const byId = new Map<string, VoiceEntry>();
   const unclear: string[] = [];
   for (const e of parsed.entries) {
-    const count = Math.round(e.sets);
-    if (e.exerciseId === UNKNOWN || !okReps(e.reps) || !okWeight(e.weightKg) || count < 1 || count > 10) {
+    const reps = expandSets(e.setCount, e.reps);
+    if (e.exerciseId === UNKNOWN || !reps || !reps.every(okReps) || !okWeight(e.weightKg)) {
       if (e.heard.trim()) unclear.push(e.heard.trim());
       continue;
     }
     const entry = byId.get(e.exerciseId) ?? { exerciseId: e.exerciseId, sets: [] };
     const weightKg = e.weightKg ? Math.round(e.weightKg * 4) / 4 : null;
-    for (let i = 0; i < count && entry.sets.length < 10; i++) entry.sets.push({ reps: Math.round(e.reps), weightKg });
+    for (const r of reps) if (entry.sets.length < 10) entry.sets.push({ reps: Math.round(r), weightKg });
     byId.set(e.exerciseId, entry);
   }
-  return { entries: [...byId.values()], unclear, finished: parsed.finished };
+  return { entries: [...byId.values()], unclear };
+}
+
+/**
+ * "Saat" (7) and "saath" (60) sound almost the same. When one of them makes no sense for
+ * this lift, use the other and say so. The person still confirms before anything is saved.
+ */
+export function fixSoundAlikes(entries: VoiceEntry[], expected: Expected[]): { entries: VoiceEntry[]; notes: string[] } {
+  const notes = new Set<string>();
+  const fixed = entries.map((entry) => {
+    const e = expected.find((x) => x.exerciseId === entry.exerciseId);
+    if (!e) return entry;
+    return {
+      ...entry,
+      sets: entry.sets.map((s) => {
+        let { reps, weightKg } = s;
+        if (weightKg === 7 || weightKg === 60) {
+          const likely = e.weightKg !== null ? (Math.abs(60 - e.weightKg) < Math.abs(7 - e.weightKg) ? 60 : 7) : e.barbell ? 60 : weightKg;
+          if (likely !== weightKg) notes.add(`Heard ${weightKg} kg for ${e.name}, used ${likely} kg. "Saat" and "saath" sound alike.`);
+          weightKg = likely;
+        }
+        const count = e.unit === "sec" ? (reps === 7 ? 60 : reps) : reps === 60 ? 7 : reps;
+        if (count !== reps) notes.add(`Heard ${reps} ${e.unit} for ${e.name}, used ${count}. "Saat" and "saath" sound alike.`);
+        reps = count;
+        return { reps, weightKg };
+      }),
+    };
+  });
+  return { entries: fixed, notes: [...notes] };
 }
 
 /** Groups equal sets for reading: 3 x 8 at 60 kg, then 1 x 6 at 65 kg. */

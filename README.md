@@ -25,7 +25,7 @@ All calls are in [`lib/sarvam.ts`](lib/sarvam.ts).
 
 1. Code sets the week: which days, which movements, how many sets, reps and how much rest.
 2. Code shortlists safe exercises for each movement, based on equipment, experience and injuries.
-3. Sarvam 105B picks from each shortlist and explains why.
+3. Sarvam 105B picks from each shortlist. The reasons shown are written by code, so they are always true of that exercise.
 4. Code checks the finished plan. Anything that breaks a rule is replaced.
 
 ## Run it
@@ -44,7 +44,8 @@ npm run dev
 ```bash
 npm run check        # types, lint and unit tests, all at once
 npm run eval:plans   # real Sarvam calls: six people, every plan must be valid
-npm run eval:voice   # real Sarvam calls: ten Hinglish phrases, sets must match exactly
+npm run eval:voice   # real Sarvam calls: 19 spoken phrases, no wrong set may go unflagged
+npm run eval:chat    # real Sarvam calls: five requests to the coach, checks what changed
 ```
 
 ## Sources
