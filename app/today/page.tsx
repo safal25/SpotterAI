@@ -40,6 +40,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     );
   }
 
+  const first = next?.day.exercises[0];
   return (
     <Shell user={user} tab="today">
       <p className="text-mute">{formatDay(date)}</p>
@@ -57,6 +58,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           <p className="text-mute">Next workout, {formatDay(next.scheduledFor)}</p>
           <h2 className="font-display text-3xl font-semibold leading-none">{next.day.title}</h2>
           <p className="mt-1">{next.day.exercises.map((e) => e.name).join(", ")}</p>
+          {!doneToday && first && (
+            <p className="mt-3">
+              <strong>Log it by voice.</strong> Open the workout, hold the red button and say “{first.name}, {loadType(first.exerciseId) === "bodyweight" ? "" : "20 kilo, "}3 set 8 reps”. English, Hindi and Hinglish all work.
+            </p>
+          )}
           <Link href="/today?early=1" className="btn mt-4 w-full border-2 border-ink">Do it today instead</Link>
         </section>
       )}
