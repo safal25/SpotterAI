@@ -10,7 +10,8 @@ import { retryWhenBusy } from "./retry";
 export class SarvamError extends Error {
   constructor(
     message: string,
-    readonly kind: "limit" | "unavailable",
+    /** limit: this user's calls for today are used up. busy: Sarvam is refusing calls for now, so more calls won't help. */
+    readonly kind: "limit" | "busy" | "unavailable",
   ) {
     super(message);
   }
@@ -45,7 +46,7 @@ async function guarded<T>(what: string, run: () => Promise<T>, patienceMs = 6000
   } catch (e) {
     if (e instanceof SarvamError) throw e;
     console.error(`Sarvam ${what} failed:`, e instanceof Error ? e.message.replace(/\s+/g, " ").slice(0, 300) : e);
-    throw new SarvamError(`Sarvam ${what} failed`, "unavailable");
+    throw new SarvamError(`Sarvam ${what} failed`, (e as { statusCode?: number } | null)?.statusCode === 429 ? "busy" : "unavailable");
   }
 }
 
@@ -55,8 +56,12 @@ export type Tool = SarvamAI.ChatCompletionTool;
 type ChatInput = {
   userId: string;
   messages: Message[];
-  /** false turns reasoning off, for quick extraction work */
+  /**
+   * Reasoning, for tool calls and plain replies. It does nothing together with a schema:
+   * Sarvam then writes the JSON straight away. Use askJson with `reason` for that.
+   */
   think: boolean;
+  temperature?: number;
   tools?: Tool[];
   schema?: { name: string; shape: z.ZodType };
   timeoutSec?: number;
@@ -65,7 +70,7 @@ type ChatInput = {
   patienceMs?: number;
 };
 
-async function chat({ userId, messages, think, tools, schema, timeoutSec = 30, maxTokens = MAX_TOKENS, patienceMs }: ChatInput) {
+async function chat({ userId, messages, think, tools, schema, temperature = think ? 0.5 : 0, timeoutSec = 30, maxTokens = MAX_TOKENS, patienceMs }: ChatInput) {
   await spend(userId);
   return guarded("chat", async () => {
     const res = await sarvam().chat.completionsV2(
@@ -73,7 +78,7 @@ async function chat({ userId, messages, think, tools, schema, timeoutSec = 30, m
         model: "sarvam-105b",
         messages,
         max_tokens: maxTokens,
-        temperature: think ? 0.5 : 0,
+        temperature,
         // The docs turn reasoning off with null, which the SDK's types leave out.
         reasoning_effort: (think ? "low" : null) as SarvamAI.ReasoningEffort,
         ...(tools ? { tools, tool_choice: "auto" as const } : {}),
@@ -99,22 +104,28 @@ async function chat({ userId, messages, think, tools, schema, timeoutSec = 30, m
   }, patienceMs);
 }
 
-/** Asks for JSON and checks it against the schema before returning it. */
+/**
+ * Asks for JSON and checks it against the shape before returning it.
+ * Normally Sarvam is held to the shape, which is fast but leaves no room to reason. With `reason`
+ * it reasons first, so the prompt must describe the JSON, and only this check guards the shape.
+ */
 export async function askJson<T extends z.ZodType>(
-  input: Omit<ChatInput, "tools" | "schema"> & { name: string; shape: T },
+  input: Omit<ChatInput, "tools" | "schema" | "think"> & { name: string; shape: T; think?: boolean; reason?: boolean },
 ): Promise<z.infer<T>> {
-  const { name, shape, ...rest } = input;
+  const { name, shape, reason = false, think = false, ...rest } = input;
   const ask = async () => {
-    const { message, finish_reason } = await chat({ ...rest, schema: { name, shape } });
+    const { message, finish_reason } = await chat({ ...rest, think: reason || think, ...(reason ? {} : { schema: { name, shape } }) });
+    const text = message.content ?? "";
     try {
-      return shape.safeParse(JSON.parse(message.content ?? ""));
+      return shape.safeParse(JSON.parse(reason ? text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1) : text));
     } catch {
       return { success: false as const, error: new Error(`invalid JSON, finish reason ${finish_reason}`) };
     }
   };
   // The model occasionally returns a broken reply. A second try nearly always works.
+  // Reasoning takes seconds, so there the caller decides about a second try (see bestOfTwo).
   let reply = await ask();
-  if (!reply.success) reply = await ask();
+  if (!reply.success && !reason) reply = await ask();
   if (reply.success) return reply.data;
   console.error(`Sarvam ${name} reply was unusable:`, reply.error.message.slice(0, 300));
   throw new SarvamError("Sarvam returned an unusable reply", "unavailable");

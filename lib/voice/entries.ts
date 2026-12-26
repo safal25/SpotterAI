@@ -2,8 +2,8 @@ import { z } from "zod";
 
 export const UNKNOWN = "unknown";
 
-/** What the model returns. Limits are applied in code below, not in the schema. */
-export const parsedShape = (ids: string[]) =>
+/** Quick mode, for simple sentences. The model copies the numbers and code repeats them. */
+export const quickShape = (ids: string[]) =>
   z.object({
     entries: z.array(
       z.object({
@@ -17,13 +17,30 @@ export const parsedShape = (ids: string[]) =>
       }),
     ),
   });
-export type Parsed = z.infer<ReturnType<typeof parsedShape>>;
+export type QuickAnswer = z.infer<ReturnType<typeof quickShape>>;
 
-export type VoiceEntry = { exerciseId: string; sets: { reps: number; weightKg: number | null }[] };
+/** Reasoning mode, for mixed sentences: one row per set. */
+export const rowsShape = z.object({
+  lifts: z.array(
+    z.object({
+      heard: z.string(),
+      exerciseId: z.string(),
+      totalSets: z.number().nullable(),
+      sets: z.array(z.object({ set: z.number(), weightKg: z.number().nullable(), reps: z.number().nullable() })),
+    }),
+  ),
+});
+export type RowsAnswer = z.infer<typeof rowsShape>;
+
+export type SetRow = { reps: number; weightKg: number | null };
+/** What the model heard for one lift, before it is checked. */
+export type Lift = { heard: string; exerciseId: string; sets: SetRow[] };
+export type VoiceEntry = { exerciseId: string; sets: SetRow[] };
 export type VoiceResult = { entries: VoiceEntry[]; unclear: string[]; notes: string[] };
 
 export type Expected = { exerciseId: string; name: string; unit: "reps" | "sec"; weightKg: number | null; barbell: boolean };
 
+const MAX_SETS = 10;
 const okReps = (n: number) => Number.isFinite(n) && n >= 1 && n <= 600;
 const okWeight = (n: number | null) => n === null || (Number.isFinite(n) && n >= 0 && n <= 500);
 
@@ -34,26 +51,40 @@ const okWeight = (n: number | null) => n === null || (Number.isFinite(n) && n >=
 export function expandSets(setCount: number | null, reps: number[]): number[] | null {
   if (!reps.length) return null;
   const same = reps.every((r) => r === reps[0]);
-  if (same && setCount !== null) return setCount >= 1 && setCount <= 10 ? Array(Math.round(setCount)).fill(reps[0]) : null;
+  if (same && setCount !== null) return setCount >= 1 && setCount <= MAX_SETS ? Array(Math.round(setCount)).fill(reps[0]) : null;
   // "3 sets, 8 and 6" could mean several things, so ask instead of guessing.
   if (setCount !== null && setCount !== 1 && setCount !== reps.length) return null;
-  return reps.length <= 10 ? reps : null;
+  return reps.length <= MAX_SETS ? reps : null;
 }
 
-/** Joins repeats of a lift, and sets aside anything that doesn't add up. */
-export function cleanEntries(parsed: Parsed): Omit<VoiceResult, "notes"> {
+export const fromQuick = (answer: QuickAnswer): Lift[] =>
+  answer.entries.map((e) => ({
+    heard: e.heard,
+    exerciseId: e.exerciseId,
+    sets: (expandSets(e.setCount, e.reps) ?? []).map((reps) => ({ reps, weightKg: e.weightKg })),
+  }));
+
+export const fromRows = (answer: RowsAnswer, ids: string[]): Lift[] =>
+  answer.lifts.map((l) => ({
+    heard: l.heard,
+    exerciseId: ids.includes(l.exerciseId) ? l.exerciseId : UNKNOWN,
+    // Reps nobody mentioned become 0, which is never accepted below.
+    sets: [...l.sets].sort((a, b) => a.set - b.set).map((s) => ({ reps: s.reps ?? 0, weightKg: s.weightKg })),
+  }));
+
+/** Joins repeats of a lift, and sets aside anything that can't be logged. */
+export function cleanEntries(lifts: Lift[]): Omit<VoiceResult, "notes"> {
   const byId = new Map<string, VoiceEntry>();
   const unclear: string[] = [];
-  for (const e of parsed.entries) {
-    const reps = expandSets(e.setCount, e.reps);
-    if (e.exerciseId === UNKNOWN || !reps || !reps.every(okReps) || !okWeight(e.weightKg)) {
-      if (e.heard.trim()) unclear.push(e.heard.trim());
+  for (const { heard, exerciseId, sets } of lifts) {
+    if (!sets.length) continue;
+    const entry = byId.get(exerciseId) ?? { exerciseId, sets: [] };
+    if (exerciseId === UNKNOWN || entry.sets.length + sets.length > MAX_SETS || !sets.every((s) => okReps(s.reps) && okWeight(s.weightKg))) {
+      if (heard.trim()) unclear.push(heard.trim());
       continue;
     }
-    const entry = byId.get(e.exerciseId) ?? { exerciseId: e.exerciseId, sets: [] };
-    const weightKg = e.weightKg ? Math.round(e.weightKg * 4) / 4 : null;
-    for (const r of reps) if (entry.sets.length < 10) entry.sets.push({ reps: Math.round(r), weightKg });
-    byId.set(e.exerciseId, entry);
+    entry.sets.push(...sets.map((s) => ({ reps: Math.round(s.reps), weightKg: s.weightKg ? Math.round(s.weightKg * 4) / 4 : null })));
+    byId.set(exerciseId, entry);
   }
   return { entries: [...byId.values()], unclear };
 }

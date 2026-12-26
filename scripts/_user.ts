@@ -16,6 +16,6 @@ export async function withTempUser(run: (userId: string) => Promise<boolean>) {
   process.exit(passed ? 0 : 1);
 }
 
-/** Starts one case every `gapMs`, because Sarvam allows about one call a second after a short burst. */
+/** Starts one case every `gapMs`, because Sarvam allows 60 chat calls a minute. */
 export const paced = <T, R>(cases: T[], gapMs: number, run: (c: T) => Promise<R>) =>
   Promise.all(cases.map((c, i) => new Promise((r) => setTimeout(r, i * gapMs)).then(() => run(c))));

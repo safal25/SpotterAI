@@ -28,8 +28,9 @@ Local Postgres for development. Neon Free (Singapore) and Vercel Hobby for the l
 - `data/pools.ts`: hand-picked exercises per movement, tagged by equipment, level and joints loaded.
 - `lib/plan`: code builds the week, `sarvam-105b` picks exercises, `reasons.ts` explains them (never the model, it made reasons up), `validate.ts` has the final say. Every change goes through `edit.ts`.
 - `lib/coach`: next targets, streak and calories. Pure functions, no model.
-- `lib/voice`: the model copies out the numbers it heard, code builds the sets. `numbers.ts` rejects any number nobody said.
-- `lib/sarvam.ts`: the only file that calls Sarvam. Our account allows about 10 calls at once, then 1 a second, shared by all users. Must keep working when Sarvam is down.
+- `lib/voice`: `isSimple` picks the path. Simple sentences get a quick answer, mixed ones are reasoned out with one row per set, with a second try if the first is slow or doubtful. `numbers.ts` checks every number both ways: nothing nobody said, nothing left out. If unsure, warn, never save a silent guess.
+- `lib/sarvam.ts`: the only file that calls Sarvam. Our plan allows 60 chat calls a minute for the whole account, shared by all users (speech has its own limit of 150). When it says it is busy, wait, don't send more calls. Must keep working when Sarvam is down.
+- Sarvam does no reasoning when it is held to a JSON schema, whatever `reasoning_effort` says. When the answer needs working out, use `askJson` with `reason`, which describes the JSON in the prompt and checks it in code.
 - Dates are `YYYY-MM-DD` strings in Indian time (`lib/dates.ts`).
 
 ## Commands

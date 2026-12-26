@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { Working } from "@/components/working";
 import { saveVoice } from "@/lib/actions";
 import { setsText, type VoiceEntry } from "@/lib/voice/entries";
+import { LISTENING, READING } from "@/lib/voice/progress";
 
 type Log = { exerciseId: string; setNo: number; reps: number; weightKg: number | null };
 type Heard = { transcript: string; entries: VoiceEntry[]; unclear: string[]; notes: string[] };
@@ -21,6 +23,10 @@ export function Voice({ scheduledFor, items, onSaved }: {
   const [said, setSaid] = useState("");
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
+  /** Their words, shown while the sets are worked out */
+  const [words, setWords] = useState("");
+  /** The last thing we heard by voice, so it is still treated as speech if it is sent again */
+  const spokenWords = useRef("");
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressedAt = useRef(0);
@@ -35,23 +41,50 @@ export function Voice({ scheduledFor, items, onSaved }: {
     recorder.current?.stream.getTracks().forEach((t) => t.stop());
   }, []);
 
-  async function read(body: FormData) {
-    setStage("reading");
+  async function send<T>(fields: Record<string, string | Blob>, ifBusy = ""): Promise<T | null> {
+    const body = new FormData();
     body.set("scheduledFor", scheduledFor);
+    for (const [k, v] of Object.entries(fields)) body.set(k, v);
     const res = await fetch("/api/voice-log", { method: "POST", body }).catch(() => null);
     const data = await res?.json().catch(() => null);
-    if (!res?.ok || !data) {
-      setError(data?.error ?? "We couldn't send that. Check your connection and try again.");
-      return setStage("idle");
+    if (res?.ok && data) return data as T;
+    // 503 means Sarvam is busy or down, so trying again soon is worth it.
+    setError((res?.status === 503 && ifBusy) || (data?.error ?? "We couldn't send that. Check your connection and try again."));
+    setStage("idle");
+    return null;
+  }
+
+  async function readAudio(audio: Blob) {
+    setStage("reading");
+    setWords("");
+    const data = await send<{ transcript: string }>({ audio });
+    if (!data) return;
+    spokenWords.current = data.transcript;
+    // If working out the sets fails, their words are kept so they don't have to say it again.
+    if (!(await readText(data.transcript))) {
+      setText(data.transcript);
+      setTyping(true);
     }
-    setHeard(data as Heard);
+  }
+
+  async function readText(said: string) {
+    setStage("reading");
+    setWords(said);
+    const data = await send<Heard>(
+      { text: said, ...(said === spokenWords.current ? { spoken: "1" } : {}) },
+      "We have your words, but couldn't work out the sets just now. Wait a few seconds, then tap Read to try again.",
+    );
+    if (!data) return false;
+    setHeard(data);
     setStage("review");
+    return true;
   }
 
   async function record() {
     setError("");
     setSaid("");
     setHeard(null);
+    setTyping(false);
     setStage("starting");
     let stream: MediaStream;
     try {
@@ -69,9 +102,7 @@ export function Voice({ scheduledFor, items, onSaved }: {
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     rec.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
-      const body = new FormData();
-      body.set("audio", new Blob(chunks, { type: rec.mimeType }), "log");
-      void read(body);
+      void readAudio(new Blob(chunks, { type: rec.mimeType }));
     };
     recorder.current = rec;
     rec.start();
@@ -122,13 +153,19 @@ export function Voice({ scheduledFor, items, onSaved }: {
   const itemOf = (id: string) => items.find((i) => i.exerciseId === id);
   const drop = (id: string) => setHeard((h) => h && { ...h, entries: h.entries.filter((e) => e.exerciseId !== id) });
   const recording = stage === "recording";
-  const label = { idle: "Hold and say your sets", starting: "Starting the microphone…", recording: "Listening. Let go when you're done", reading: "Working out your sets…", review: "Hold to say it again", saving: "Saving…" }[stage];
+  const label = { idle: "Hold and say your sets", starting: "Starting the microphone…", recording: "Listening. Let go when you're done", reading: "One moment…", review: "Hold to say it again", saving: "Saving…" }[stage];
 
   return (
     <section aria-label="Log by voice" className="sticky bottom-0 -mx-4 mt-6 border-t border-line bg-floor px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
       <div aria-live="polite">
         {error && <p role="alert" className="mb-2 text-red">{error}</p>}
         {said && stage === "idle" && <p className="mb-2">{said}</p>}
+        {stage === "reading" && (
+          <div className="card mb-3 grid gap-2">
+            {words && <p className="text-mute">“{words}”</p>}
+            <Working key={words ? "sets" : "audio"} steps={words ? READING : LISTENING} label="Working out your sets" />
+          </div>
+        )}
         {heard && (stage === "review" || stage === "saving") && (
           <div className="card mb-3">
             <p className="text-mute">“{heard.transcript}”</p>
@@ -158,7 +195,7 @@ export function Voice({ scheduledFor, items, onSaved }: {
         )}
       </div>
       {typing ? (
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!text.trim()) return; setError(""); const b = new FormData(); b.set("text", text); void read(b); }}>
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!text.trim()) return; setError(""); setHeard(null); void readText(text.trim()); }}>
           <label htmlFor="typed" className="sr-only">Type your sets</label>
           <input id="typed" className="field" maxLength={500} placeholder="bench 60 kilo 3 set 8 reps" value={text} onChange={(e) => setText(e.target.value)} />
           <button className="btn bg-ink text-white" disabled={stage === "reading" || !text.trim()}>{stage === "reading" ? "Reading…" : "Read"}</button>

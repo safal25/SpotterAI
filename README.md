@@ -44,7 +44,7 @@ npm run dev
 ```bash
 npm run check        # types, lint and unit tests, all at once
 npm run eval:plans   # real Sarvam calls: six people, every plan must be valid
-npm run eval:voice   # real Sarvam calls: 19 spoken phrases, no wrong set may go unflagged
+npm run eval:voice   # real Sarvam calls: 35 spoken phrases, no wrong set may go unflagged
 npm run eval:chat    # real Sarvam calls: five requests to the coach, checks what changed
 ```
 
