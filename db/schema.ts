@@ -3,6 +3,7 @@ import {
   boolean, date, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import type { RuleId } from "@/data/rules";
+import type { DietPlan, DietPrefs } from "@/lib/diet/types";
 import type { WorkoutPlan } from "@/lib/plan/types";
 import type { Diet, Equipment, Experience, Goal, Profile } from "@/lib/profile";
 
@@ -83,6 +84,8 @@ export const profiles = pgTable("profiles", {
   hoursPerDay: real("hours_per_day").notNull(),
   diet: text("diet").$type<Diet>().notNull(),
   allergies: text("allergies").notNull().default(""),
+  /** Answers from the diet questions. Empty until someone asks for a diet plan. */
+  dietPrefs: jsonb("diet_prefs").$type<DietPrefs>(),
   createdAt: created(),
 });
 
@@ -114,6 +117,34 @@ export const planMessages = pgTable(
     createdAt: created(),
   },
   (t) => [index("messages_by_plan").on(t.planId, t.createdAt)],
+);
+
+export const dietPlans = pgTable(
+  "diet_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: owner(),
+    status: text("status").$type<"draft" | "active" | "archived">().notNull(),
+    content: jsonb("content").$type<DietPlan>().notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    uniqueIndex("one_diet_draft_per_user").on(t.userId).where(sql`${t.status} = 'draft'`),
+    uniqueIndex("one_active_diet_per_user").on(t.userId).where(sql`${t.status} = 'active'`),
+  ],
+);
+
+export const dietMessages = pgTable(
+  "diet_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planId: uuid("plan_id").notNull().references(() => dietPlans.id, { onDelete: "cascade" }),
+    role: text("role").$type<"user" | "assistant">().notNull(),
+    content: text("content").notNull(),
+    changes: jsonb("changes").$type<string[]>().notNull().default([]),
+    createdAt: created(),
+  },
+  (t) => [index("messages_by_diet_plan").on(t.planId, t.createdAt)],
 );
 
 export const workouts = pgTable(

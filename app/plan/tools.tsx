@@ -1,10 +1,9 @@
 "use client";
 import { useState, useTransition } from "react";
 import { editDraft, listSwaps } from "@/lib/actions";
+import { OFFLINE } from "@/components/use-run";
 import { WEEKDAYS } from "@/lib/dates";
 import type { Edit } from "@/lib/plan/edit";
-
-const OFFLINE = "That didn't save. Check your connection and try again.";
 
 export function ExerciseTools({ dayId, exerciseId, name }: { dayId: string; exerciseId: string; name: string }) {
   const [options, setOptions] = useState<{ id: string; name: string; equipment: string }[] | null>(null);

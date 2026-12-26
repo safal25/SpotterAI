@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, plans, profiles, workouts } from "@/db";
 import { requireUser } from "./auth";
+import { attempt, type Result } from "./attempt";
 import { addDays, isDate, today } from "./dates";
 import { createDemo } from "./demo";
 import { applyEdit, alternatives, type Edit } from "./plan/edit";
@@ -14,20 +15,6 @@ import { finishWorkout, getPlan, getProfile, removeSet, saveSets, UserError, typ
 import { getExercise } from "./exercises";
 import { spokenReply } from "./voice/entries";
 import { loggableSlot } from "./store";
-
-export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
-
-/** Turns expected problems into messages, and hides unexpected ones. */
-async function attempt<T extends object>(run: () => Promise<T>): Promise<Result<T>> {
-  try {
-    return { ok: true, ...(await run()) };
-  } catch (e) {
-    if (e instanceof UserError) return { ok: false, error: e.message };
-    if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Check what you entered." };
-    console.error(e);
-    return { ok: false, error: "That didn't save. Check your connection and try again." };
-  }
-}
 
 export async function startDemo() {
   let to = "/today";

@@ -3,9 +3,9 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 type Msg = { id: string; role: "user" | "assistant"; content: string; changes: string[] };
-const IDEAS = ["Swap squats for something easier", "Sunday ko gym band hai", "Why only 2 to 3 sets?"];
 
-export function Coach({ messages }: { messages: Msg[] }) {
+/** The chat under a draft plan. The workout and diet plans each pass their own route and examples. */
+export function Coach({ messages, api, ideas }: { messages: Msg[]; api: "/api/plan-chat" | "/api/diet-chat"; ideas: string[] }) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [sent, setSent] = useState("");
@@ -21,7 +21,7 @@ export function Coach({ messages }: { messages: Msg[] }) {
     setError("");
     setSent(said);
     setText("");
-    const res = await fetch("/api/plan-chat", {
+    const res = await fetch(api, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: said }),
@@ -58,7 +58,7 @@ export function Coach({ messages }: { messages: Msg[] }) {
       </div>
       {messages.length === 0 && !waiting && (
         <div className="mt-1 flex flex-wrap gap-2">
-          {IDEAS.map((idea) => (
+          {ideas.map((idea) => (
             <button key={idea} type="button" className="min-h-11 cursor-pointer rounded-lg bg-card px-3 text-left" onClick={() => void send(idea)}>{idea}</button>
           ))}
         </div>

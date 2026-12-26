@@ -15,7 +15,8 @@
     "db:migrate": "drizzle-kit migrate",
     "eval:plans": "node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-plans.ts",
     "eval:voice": "node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-voice.ts",
-    "eval:chat": "node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-chat.ts"
+    "eval:chat": "node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-chat.ts",
+    "eval:diet": "node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-diet.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.32",

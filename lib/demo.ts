@@ -1,11 +1,13 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, count, eq, gte } from "drizzle-orm";
-import { db, plans, profiles, setLogs, targets, user, workouts } from "@/db";
+import { db, dietPlans, plans, profiles, setLogs, targets, user, workouts } from "@/db";
 import { auth } from "./auth";
 import { estimateBurn } from "./coach/calories";
 import { nextTarget, type LoggedSet, type NextTarget } from "./coach/progression";
 import { addDays, today, weekdayOf } from "./dates";
+import { dietFromRules } from "./diet/assemble";
+import type { DietPrefs } from "./diet/types";
 import { loadType } from "./exercises";
 import { planFromRules } from "./plan/assemble";
 import { isLowerBody } from "./plan/candidates";
@@ -16,6 +18,7 @@ const DEMO: Profile = {
   age: 27, heightCm: 174, weightKg: 72, goal: "muscle", experience: "intermediate", equipment: "gym",
   injuries: [{ area: "ankle", status: "healed" }], injuryNotes: "", daysPerWeek: 4, hoursPerDay: 1, diet: "egg", allergies: "",
 };
+const DEMO_DIET: DietPrefs = { sex: "man", activity: "sitting", style: "mix", allergens: [] };
 const DEMOS_PER_DAY = 300;
 const START_KG: Partial<Record<SlotId, number>> = {
   squat: 70, lunge: 12.5, hinge: 60, glute: 60, h_push: 50, v_push: 15, h_pull: 45, v_pull: 45,
@@ -53,7 +56,8 @@ export async function createDemo(): Promise<void> {
 
   await db.transaction(async (tx) => {
     await tx.update(user).set({ isDemo: true }).where(eq(user.id, userId));
-    await tx.insert(profiles).values({ userId, ...DEMO });
+    await tx.insert(profiles).values({ userId, ...DEMO, dietPrefs: DEMO_DIET });
+    await tx.insert(dietPlans).values({ userId, status: "active", content: dietFromRules({ ...DEMO, ...DEMO_DIET }, "sample") });
     const [plan] = await tx.insert(plans).values({ userId, status: "active", content, startDate: from }).returning();
 
     const best = new Map<string, NextTarget>();

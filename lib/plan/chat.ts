@@ -1,5 +1,5 @@
 import "server-only";
-import { RULE_LIST } from "@/data/rules";
+import { TRAINING_RULES } from "@/data/rules";
 import { WEEKDAYS } from "@/lib/dates";
 import type { Profile } from "@/lib/profile";
 import { askWithTools, SarvamError, type Message, type Tool } from "@/lib/sarvam";
@@ -59,7 +59,7 @@ ${describePlan(plan)}
 Weekly sets: ${Object.entries(weeklySets(plan)).map(([m, n]) => `${m} ${n}`).join(", ")}
 
 RULES
-${RULE_LIST.map((r) => `- ${r.title}: ${r.text} (${r.source ? [r.source, r.page].filter(Boolean).join(", ") : "Spotter's own rule"})`).join("\n")}`;
+${TRAINING_RULES.map((r) => `- ${r.title}: ${r.text} (${r.source ? [r.source, r.page].filter(Boolean).join(", ") : "Spotter's own rule"})`).join("\n")}`;
 
 const toEdit = (name: string, a: Record<string, unknown>): Edit | null => {
   const day = String(a.dayId ?? "");

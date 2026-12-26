@@ -1,21 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { confirmPlan, discardDraft, startRevision, type Result } from "@/lib/actions";
-
-const OFFLINE = "That didn't save. Check your connection and try again.";
-
-function useRun() {
-  const [error, setError] = useState("");
-  const [pending, start] = useTransition();
-  const run = (action: () => Promise<Result>, then?: () => void) =>
-    start(async () => {
-      const res = await action().catch(() => null);
-      setError(!res ? OFFLINE : res.ok ? "" : res.error);
-      if (res?.ok) then?.();
-    });
-  return { error, pending, run };
-}
+import { useState } from "react";
+import { useRun } from "@/components/use-run";
+import { confirmPlan, discardDraft, startRevision } from "@/lib/actions";
 
 export function Confirm({ revising, min, max }: { revising: boolean; min: string; max: string }) {
   const router = useRouter();
@@ -31,7 +18,7 @@ export function Confirm({ revising, min, max }: { revising: boolean; min: string
         </label>
       )}
       {error && <p role="alert" className="text-red">{error}</p>}
-      <button className="btn bg-red text-white hover:bg-[#b91d32]" disabled={pending} onClick={() => run(() => confirmPlan(date), () => router.push("/today"))}>
+      <button className="btn bg-red text-white hover:bg-[#b91d32]" disabled={pending} onClick={() => run(() => confirmPlan(date), () => router.push(revising ? "/today" : "/diet/offer"))}>
         {pending ? "Saving…" : revising ? "Save changes" : "Start this plan"}
       </button>
       {revising && (
