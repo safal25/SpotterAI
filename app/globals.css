@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-mukta), system-ui, sans-serif;
+  --font-display: var(--font-teko), var(--font-mukta), sans-serif;
+}
+@theme {
+  --color-floor: #e8ebee;
+  --color-card: #ffffff;
+  --color-ink: #14171a;
+  --color-mute: #565f69;
+  --color-line: #d0d6dc;
+  --color-red: #d7263d;
+  --color-blue: #1f5fbf;
+  --color-yellow: #f2b705;
+  --color-green: #1f7a49;
+}
+
+html { color-scheme: light; background: var(--color-floor); -webkit-text-size-adjust: 100%; }
+body { color: var(--color-ink); background: var(--color-floor); font-family: var(--font-mukta), system-ui, sans-serif; }
+:focus-visible { outline: 3px solid var(--color-blue); outline-offset: 2px; }
+button, summary, label { -webkit-tap-highlight-color: transparent; }
+summary { list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+
+@utility btn {
+  @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg px-5 text-base font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility field {
+  @apply min-h-12 w-full rounded-lg border border-line bg-card px-3 text-base;
+}
+@utility card {
+  @apply rounded-xl bg-card p-4;
+}
+
+@keyframes load-plate { from { transform: translateX(14px); opacity: 0; } }
+.plate { animation: load-plate 260ms ease-out backwards; }
+@media (prefers-reduced-motion: reduce) { .plate { animation: none; } * { scroll-behavior: auto !important; } }

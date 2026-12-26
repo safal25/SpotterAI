@@ -1,0 +1,186 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { saveVoice } from "@/lib/actions";
+import { setsText, type VoiceEntry } from "@/lib/voice/entries";
+
+type Log = { exerciseId: string; setNo: number; reps: number; weightKg: number | null };
+type Heard = { transcript: string; entries: VoiceEntry[]; unclear: string[]; finished: boolean };
+type Stage = "idle" | "starting" | "recording" | "reading" | "review" | "saving";
+
+const MAX_MS = 29_000; // Sarvam accepts up to 30 seconds
+const TAP_MS = 400; // A quick tap records until the next tap
+/** A silent clip. Playing it during the tap lets iPhones play the reply later. */
+const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+
+export function Voice({ scheduledFor, items, onSaved }: {
+  scheduledFor: string; items: { exerciseId: string; name: string; unit: "reps" | "sec" }[]; onSaved: (logs: Log[]) => void;
+}) {
+  const [stage, setStage] = useState<Stage>("idle");
+  const [heard, setHeard] = useState<Heard | null>(null);
+  const [error, setError] = useState("");
+  const [said, setSaid] = useState("");
+  const [typing, setTyping] = useState(false);
+  const [text, setText] = useState("");
+  const recorder = useRef<MediaRecorder | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressedAt = useRef(0);
+  const released = useRef(false);
+
+  const stop = () => {
+    if (timer.current) clearTimeout(timer.current);
+    if (recorder.current?.state === "recording") recorder.current.stop();
+  };
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+    recorder.current?.stream.getTracks().forEach((t) => t.stop());
+  }, []);
+
+  async function read(body: FormData) {
+    setStage("reading");
+    body.set("scheduledFor", scheduledFor);
+    const res = await fetch("/api/voice-log", { method: "POST", body }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (!res?.ok || !data) {
+      setError(data?.error ?? "We couldn't send that. Check your connection and try again.");
+      return setStage("idle");
+    }
+    setHeard(data as Heard);
+    setStage("review");
+  }
+
+  async function record() {
+    setError("");
+    setSaid("");
+    setHeard(null);
+    setStage("starting");
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, echoCancellation: true } });
+    } catch (e) {
+      setStage("idle");
+      setError(e instanceof DOMException && e.name === "NotAllowedError"
+        ? "Spotter needs the microphone. Allow it in your browser settings, or type your sets instead."
+        : "We couldn't find a microphone. You can type your sets instead.");
+      return;
+    }
+    const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48_000 } : undefined);
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const body = new FormData();
+      body.set("audio", new Blob(chunks, { type: rec.mimeType }), "log");
+      void read(body);
+    };
+    recorder.current = rec;
+    rec.start();
+    // The permission prompt steals the press, so start counting from here.
+    pressedAt.current = Date.now();
+    timer.current = setTimeout(stop, MAX_MS);
+    setStage("recording");
+  }
+
+  const press = () => {
+    if (stage === "recording") return stop();
+    if (stage !== "idle" && stage !== "review") return;
+    released.current = false;
+    void record();
+  };
+  const release = () => {
+    if (released.current) return;
+    released.current = true;
+    if (stage === "recording" && Date.now() - pressedAt.current > TAP_MS) stop();
+  };
+
+  async function save() {
+    if (!heard?.entries.length) return;
+    const audio = new Audio(SILENCE);
+    void audio.play().catch(() => null);
+    setStage("saving");
+    const res = await saveVoice(scheduledFor, heard.entries).catch(() => null);
+    if (!res?.ok) {
+      setError(res ? res.error : "That didn't save. Check your connection and try again.");
+      return setStage("review");
+    }
+    onSaved(res.logs);
+    setSaid(res.reply);
+    setHeard(null);
+    setTyping(false);
+    setText("");
+    setError("");
+    setStage("idle");
+    // The reply is already on screen, so a failed voice is not an error.
+    const spoken = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: res.reply }) }).catch(() => null);
+    if (!spoken?.ok) return;
+    const url = URL.createObjectURL(await spoken.blob());
+    audio.src = url;
+    audio.onended = () => URL.revokeObjectURL(url);
+    void audio.play().catch(() => null);
+  }
+
+  const itemOf = (id: string) => items.find((i) => i.exerciseId === id);
+  const drop = (id: string) => setHeard((h) => h && { ...h, entries: h.entries.filter((e) => e.exerciseId !== id) });
+  const recording = stage === "recording";
+  const label = { idle: "Hold and say your sets", starting: "Starting the microphone…", recording: "Listening. Let go when you're done", reading: "Working out your sets…", review: "Hold to say it again", saving: "Saving…" }[stage];
+
+  return (
+    <section aria-label="Log by voice" className="sticky bottom-0 -mx-4 mt-6 border-t border-line bg-floor px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+      <div aria-live="polite">
+        {error && <p role="alert" className="mb-2 text-red">{error}</p>}
+        {said && stage === "idle" && <p className="mb-2">{said}</p>}
+        {heard && (stage === "review" || stage === "saving") && (
+          <div className="card mb-3">
+            <p className="text-mute">“{heard.transcript}”</p>
+            {heard.entries.length > 0 ? (
+              <ul className="mt-2 grid gap-1">
+                {heard.entries.map((e) => (
+                  <li key={e.exerciseId} className="flex items-center justify-between gap-3">
+                    <span>
+                      <span className="block font-bold">{itemOf(e.exerciseId)?.name}</span>
+                      {setsText(e.sets, itemOf(e.exerciseId)?.unit)}
+                    </span>
+                    <button type="button" className="min-h-11 cursor-pointer text-mute underline underline-offset-4" onClick={() => drop(e.exerciseId)}>Remove</button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2">No sets found. Try saying the exercise, the weight, the sets and the reps.</p>
+            )}
+            {heard.unclear.length > 0 && <p className="mt-2 text-red">Not sure about: {heard.unclear.join(", ")}</p>}
+            {heard.entries.length > 0 && (
+              <button type="button" className="btn mt-3 w-full bg-ink text-white" disabled={stage === "saving"} onClick={() => void save()}>
+                {stage === "saving" ? "Saving…" : "Save these sets"}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {typing ? (
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!text.trim()) return; setError(""); const b = new FormData(); b.set("text", text); void read(b); }}>
+          <label htmlFor="typed" className="sr-only">Type your sets</label>
+          <input id="typed" className="field" maxLength={500} placeholder="bench 60 kilo 3 set 8 reps" value={text} onChange={(e) => setText(e.target.value)} />
+          <button className="btn bg-ink text-white" disabled={stage === "reading" || !text.trim()}>{stage === "reading" ? "Reading…" : "Read"}</button>
+        </form>
+      ) : (
+        <button
+          type="button"
+          onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); press(); } }}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onPointerLeave={release}
+          onContextMenu={(e) => e.preventDefault()}
+          onClick={(e) => { if (e.detail === 0) press(); }}
+          disabled={stage === "reading" || stage === "saving"}
+          className={`btn min-h-14 w-full touch-none select-none text-lg text-white ${recording ? "bg-ink" : "bg-red"}`}
+        >
+          <span className={`size-3 rounded-full bg-white ${recording ? "animate-pulse" : ""}`} aria-hidden />
+          {label}
+        </button>
+      )}
+      <button type="button" className="mt-1 min-h-11 cursor-pointer text-mute underline underline-offset-4" onClick={() => { setTyping(!typing); setError(""); }}>
+        {typing ? "Use the microphone" : "Type it instead"}
+      </button>
+    </section>
+  );
+}
