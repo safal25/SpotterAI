@@ -6,7 +6,7 @@ import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
 import { getDiet, getDietMessages, getEater } from "@/lib/diet/store";
 import { STYLES } from "@/lib/diet/types";
-import { misfits, validateDiet } from "@/lib/diet/validate";
+import { isOld, misfits, validateDiet } from "@/lib/diet/validate";
 import { DIETS } from "@/lib/profile";
 import { ConfirmDiet, ReviseDiet } from "./confirm";
 import { DietWeek } from "./week";
@@ -26,7 +26,7 @@ export default async function DietPage() {
     return (
       <Shell user={user} tab="diet">
         <h1 className="font-display text-5xl font-semibold leading-none">You have not generated a diet plan yet</h1>
-        <p className="mt-3">Get a week of home-style meals with amounts for your body and goal, based on India&apos;s national dietary guideline.</p>
+        <p className="mt-3">Get a week of meals with calories and protein for your body and goal. Pick modern food, Indian food or both.</p>
         <Link href="/diet/start" className="btn mt-5 w-full bg-red text-white hover:bg-[#b91d32]">Generate One Now</Link>
       </Shell>
     );
@@ -34,7 +34,8 @@ export default async function DietPage() {
 
   const { eater } = who;
   const about = `${DIETS[eater.diet]}. ${STYLES[eater.style]}.`;
-  const [problem] = validateDiet(row.content, eater);
+  const old = isOld(row.content);
+  const [problem] = old ? [] : validateDiet(row.content, eater);
   const wrong = misfits(row.content, eater);
   const messages = draft ? await getDietMessages(draft.id) : [];
   return (
@@ -43,6 +44,14 @@ export default async function DietPage() {
       <p className="mt-1 text-mute">
         {about}{draft ? (active ? " Your current plan stays until you save." : " Swap any dish, or ask the coach below.") : ""}
       </p>
+      {old && (
+        <div className="mt-4 rounded-xl border-2 border-ink bg-card p-4">
+          <p className="font-bold">Diet plans now match your calories and protein.</p>
+          <p className="mt-1">This one was made before that. Make a new one to get portions that fit your target, and modern meals if you like. {active ? "You keep this plan until you save the new one." : ""}</p>
+          {wrong.length > 0 && <p role="alert" className="mt-1 font-bold text-red">Don&apos;t eat these from it: {wrong.slice(0, 5).join("; ")}.</p>}
+          <Link href="/diet/start" className="btn mt-3 bg-ink text-white">Make a new plan</Link>
+        </div>
+      )}
       {problem && (
         <div role="alert" className="mt-4 rounded-xl border-2 border-red bg-card p-4">
           <p className="font-bold">Your answers have changed, and this plan no longer fits them.</p>
@@ -52,12 +61,12 @@ export default async function DietPage() {
           <Link href="/diet/start" className="btn mt-3 bg-ink text-white">Make a new plan</Link>
         </div>
       )}
-      <DietWeek plan={row.content} who={eater} editable={Boolean(draft)} />
-      {draft ? (
+      <DietWeek plan={row.content} who={eater} editable={Boolean(draft) && !old} />
+      {old ? null : draft ? (
         <>
           <Coach
             api="/api/diet-chat"
-            ideas={["Paneer mat do", "No non-veg on Tuesday", "Why so much dal?"].filter((_, i) => i !== 1 || eater.diet === "nonveg" || eater.diet === "egg")}
+            ideas={["Paneer mat do", "No non-veg on Tuesday", "How much protein is this?"].filter((_, i) => i !== 1 || eater.diet === "nonveg" || eater.diet === "egg")}
             messages={messages.map(({ id, role, content, changes }) => ({ id, role, content, changes }))}
           />
           <ConfirmDiet revising={Boolean(active)} />

@@ -18,7 +18,7 @@ const DEMO: Profile = {
   age: 27, heightCm: 174, weightKg: 72, goal: "muscle", experience: "intermediate", equipment: "gym",
   injuries: [{ area: "ankle", status: "healed" }], injuryNotes: "", daysPerWeek: 4, hoursPerDay: 1, diet: "egg", allergies: "",
 };
-const DEMO_DIET: DietPrefs = { sex: "man", activity: "sitting", style: "mix", allergens: [] };
+const DEMO_DIET: DietPrefs = { sex: "man", activity: "sitting", style: "modern", allergens: [], whey: true };
 const DEMOS_PER_DAY = 300;
 const START_KG: Partial<Record<SlotId, number>> = {
   squat: 70, lunge: 12.5, hinge: 60, glute: 60, h_push: 50, v_push: 15, h_pull: 45, v_pull: 45,

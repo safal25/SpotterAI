@@ -6,9 +6,11 @@ import { askWithTools, SarvamError, type Message, type Tool } from "@/lib/sarvam
 import { allergensOf, allergicFoods, nameOf, parseFoods, widenForAllergy } from "./avoid";
 import { applyDietEdit, dishOptions, type DietEditResult } from "./edit";
 import { describeEater } from "./generate";
-import { healthReply, languageOf } from "./health";
+import { asksForPortion, healthReply, languageOf } from "./health";
+import { namedMeal } from "./candidates";
+import { dayMacros, mealMacros, oilOf, weekMacros, type Macros } from "./macros";
 import { amountOf } from "./measure";
-import { roughKcal } from "./targets";
+import { whyKcal } from "./summary";
 import { ALLERGEN_NAMES, DIET_SLOTS, DIET_SLOT_IDS, MEALS, type DietPlan, type DietSlot, type Eater } from "./types";
 
 const str = (description: string) => ({ type: "string", description });
@@ -29,20 +31,23 @@ const TOOLS: Tool[] = [
   tool("make_day_vegetarian", "Take the egg, meat or fish dish out of one day and use pulses instead.", { day }),
 ];
 
+const figures = (m: Macros) => `${m.kcal} kcal, ${m.protein} g protein, ${m.carbs} g carbs, ${m.fat} g fat`;
 const describeDiet = (plan: DietPlan) =>
   plan.days
-    .map((d) => `${WEEKDAYS[d.weekday]}\n${MEALS.map((m) => `  ${m.title}: ${d.items.filter((i) => DIET_SLOTS[i.slot].meal === m.id).map((i) => { const f = getFood(i.foodId)!; return `${i.slot} = ${f.name} (${amountOf(f, i.grams).home})`; }).join("; ")}`).join("\n")}`)
+    .map((d) => `${WEEKDAYS[d.weekday]} (${figures(dayMacros(d, plan))})\n${MEALS.map((m) => `  ${m.title}${namedMeal(d.items, m.id) ? `, ${namedMeal(d.items, m.id)!.name}` : ""} (${figures(mealMacros(d, m.id, oilOf(d, plan)))}): ${d.items.filter((i) => DIET_SLOTS[i.slot].meal === m.id).map((i) => { const f = getFood(i.foodId)!; return `${i.slot} = ${f.name} (${amountOf(f, i.grams).home})`; }).join("; ")}`).join("\n")}`)
     .join("\n");
 
 const system = (plan: DietPlan, who: Eater, done: string[], said: string) => `You are Spotter, a careful food coach in India, reviewing a weekly diet plan with the person it's for.
 Use the tools to make the changes they ask for. Only say a change was made if a tool returned ok. If they don't name a dish, choose one yourself from list_dishes.
 "Never give me X" or "I don't like X" means avoid_food for the whole week. A change to one meal means swap_dish.
 If a tool returns an error, explain it simply and offer what is possible.
-The daily amounts come from the guideline and can't be changed here, so say so if they ask for bigger or smaller portions.
+Code sets every portion to meet their calories and protein, so portions can't be changed here. Say so if they ask for bigger or smaller ones, and don't swap dishes instead.
+For calories, protein, carbs or fat, quote only the figures given below, and call them estimates.
+Whey can only be turned on in "Answer the questions again" on this page. To take it out, use avoid_food with whey.
 You can't skip a meal, add a dish that isn't in list_dishes, or change between vegetarian and non-vegetarian. For a new food type, point them to "Answer the questions again" on this page.
 Allergies are firm. Never put back a food they are allergic to, and never suggest trying it.
 To bring back a food they left out, point them to "Answer the questions again" on this page.
-If they ask why, answer from the rules below and name the source. Don't invent studies, numbers, calories or medical advice. For an illness, pregnancy or medicines, suggest a doctor or dietitian.
+If they ask why, answer from the rules below and name the source. Don't invent studies, numbers or medical advice. For an illness, pregnancy or medicines, suggest a doctor or dietitian.
 ${done.length ? `The app has already done this for their latest message, so tell them and don't do it again: ${done.join(". ")}.\n` : ""}Their latest message is in ${languageOf(said)}, so reply in ${languageOf(said)}, in at most 3 short sentences. No markdown, and no ids such as lunch_protein: use the day, meal and dish names.
 
 THE PERSON
@@ -51,7 +56,8 @@ Allergies: ${who.allergens.map((a) => ALLERGEN_NAMES[a]).join(", ") || "none mar
 
 THE WEEK
 ${describeDiet(plan)}
-Every day: ${plan.targets.cereals} g grain, ${plan.targets.pulses} g pulses, 400 g vegetables, ${plan.targets.fruit} g fruit, ${plan.targets.nuts} g nuts, ${plan.targets.dairy} ml dairy or its stand-in, ${plan.targets.oil} g oil, weighed raw. Roughly ${roughKcal(plan.targets)} kcal.
+Average day: ${figures(weekMacros(plan))}. Every day has 400 g vegetables and at least ${plan.targets.fruit} g fruit, weighed raw.
+${plan.targets.energy ? `Target: ${plan.targets.energy.kcal} kcal and ${plan.targets.energy.protein} g protein. ${whyKcal(plan.targets.energy)}` : ""}
 
 RULES
 ${FOOD_RULES.map((r) => `- ${r.title}: ${r.text} (${r.source ? [r.source, r.page].filter(Boolean).join(", ") : "Spotter's own rule"})`).join("\n")}`;
@@ -93,6 +99,7 @@ export async function dietChat(userId: string, start: DietPlan, person: Eater, h
     const slot = String(a.part ?? "") as DietSlot;
     if (name === "list_dishes") return { options: dishOptions(plan, who, weekday, slot).map((f) => ({ id: f.id, name: f.name })) };
     let done: DietEditResult;
+    if (name === "swap_dish" && asksForPortion(said)) return { ok: false, error: "They asked about portion size. Code sets portions to meet their calories and protein, so change nothing and explain that." };
     if (name === "swap_dish") done = applyDietEdit(plan, who, { type: "swap", weekday, slot, toFoodId: String(a.dishId ?? "") });
     else if (name === "make_day_vegetarian") done = applyDietEdit(plan, who, { type: "veg_day", weekday });
     else if (name === "avoid_food") {
@@ -103,7 +110,8 @@ export async function dietChat(userId: string, start: DietPlan, person: Eater, h
     if (!done.ok) return done;
     plan = done.plan;
     changes.push(done.change);
-    return { ok: true, change: done.change };
+    // The figures in the first message are out of date now.
+    return { ok: true, change: done.change, averageDayNow: figures(weekMacros(plan)) };
   };
 
   for (let round = 0; round < MAX_ROUNDS; round++) {

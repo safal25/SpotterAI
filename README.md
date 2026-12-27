@@ -31,10 +31,11 @@ All calls are in [`lib/sarvam.ts`](lib/sarvam.ts).
 
 ## How a diet plan is made
 
-1. Code reads the daily grams of each food group from India's national guideline, by sex, body weight and activity.
-2. Code shortlists dishes that fit the person's diet, allergies, avoided foods and food style.
+1. Code works out the calories to aim for: the Mifflin-St Jeor formula for calories at rest, times an activity level, then a little less to lose fat or a little more to build muscle. Protein is set by body weight.
+2. Code shortlists dishes that fit the person's diet, allergies, avoided foods and food style. The Modern style has whole meals such as burrito bowls, wraps and overnight oats, mixed with some Indian ones.
 3. Sarvam 105B picks from each shortlist, so meals go together.
-4. Code sets every portion, so each day adds up exactly, and checks the finished week.
+4. Code starts from the amounts in India's national guideline, then adjusts portions until each day meets its calories and protein. Vegetables and fruit never go below the guideline. It then checks the finished week.
+5. Calories, protein, carbs and fat are shown for every day and meal, worked out from USDA data. Whey is only added for people who ask for it.
 
 It's for healthy adults. People who are pregnant or have a condition such as diabetes are pointed to a doctor, and that answer isn't saved.
 
@@ -56,13 +57,18 @@ npm run check        # types, lint and unit tests, all at once
 npm run eval:plans   # real Sarvam calls: six people, every plan must be valid
 npm run eval:voice   # real Sarvam calls: 35 spoken phrases, no wrong set may go unflagged
 npm run eval:chat    # real Sarvam calls: five requests to the workout coach, checks what changed
-npm run eval:diet    # real Sarvam calls: eight people and nine requests to the diet coach
+npm run eval:diet    # real Sarvam calls: 11 people and 13 requests to the diet coach
 ```
 
 ## Sources
 
 - [ACSM Position Stand on resistance training, 2026](https://doi.org/10.1249/MSS.0000000000003897), paraphrased with page numbers
 - [ICMR-NIN, Dietary Guidelines for Indians, 2024](https://nin.res.in/dietaryguidelines/pdfjs/locale/DGI_2024.pdf), National Institute of Nutrition, Hyderabad. A few figures and facts in our own words, with page numbers. The book itself isn't in this repo.
+- [ISSN position stand on protein and exercise, 2017](https://doi.org/10.1186/s12970-017-0177-8) and [on diets and body composition, 2017](https://doi.org/10.1186/s12970-017-0174-y), both CC BY 4.0
+- [Nutrition and Athletic Performance, 2016](https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf?ext=.pdf), Dietitians of Canada, Academy of Nutrition and Dietetics and ACSM, paraphrased with page numbers
+- [Mifflin and others, 1990](https://doi.org/10.1093/ajcn/51.2.241), for calories burned at rest
+- [FAO, WHO and UNU, Human energy requirements, 2001](https://www.fao.org/4/y5686e/y5686e07.htm), for activity levels
+- U.S. Department of Agriculture, Agricultural Research Service. [FoodData Central](https://fdc.nal.usda.gov), SR Legacy, 2018. Public domain. A few Indian foods use the closest match, marked in `data/nutrients.ts`.
 - [WHO physical activity recommendations](https://www.who.int/initiatives/behealthy/physical-activity)
 - [2024 Adult Compendium of Physical Activities](https://pacompendium.com), for calorie estimates
 - [free-exercise-db](https://github.com/yuhonas/free-exercise-db), for exercise steps. Photos load from that project and may have their own licence.

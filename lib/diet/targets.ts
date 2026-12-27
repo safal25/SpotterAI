@@ -1,4 +1,5 @@
-import type { Amounts, Eater, Targets } from "./types";
+import { energyFor, HEALTHY_BMI } from "./energy";
+import type { Amounts, Eater, Energy, Targets } from "./types";
 
 /** ICMR-NIN 2024, Table 1.6 (p. 11) and Annexure V (p. 129). Grams a day, raw. Milk in ml. */
 const row = (cereals: number, pulses: number, nuts: number, oil: number, fruit = 100, dairy = 300): Amounts => ({
@@ -19,14 +20,12 @@ const TABLE: Record<Eater["sex"], { sedentary: Pair; moderate: Pair; over60: Amo
 };
 /** We don't stretch the published amounts further than this. */
 const RANGE: Record<Eater["sex"], [number, number]> = { man: [45, 80], woman: [40, 70] };
-const HEALTHY_BMI = [18.5, 23] as const;
 
 const to5 = (n: number) => Math.round(n / 5) * 5;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
-export const bmiOf = (p: Pick<Eater, "heightCm" | "weightKg">) => p.weightKg / (p.heightCm / 100) ** 2;
 
-export function targetsFor(p: Eater): Targets {
-  const bmi = bmiOf(p);
+/** The guideline's food amounts to start from, and the calories and protein to reach. */
+export function targetsFor(p: Eater): Targets & { energy: Energy } {
   const m2 = (p.heightCm / 100) ** 2;
   // The table is for people at a healthy weight, so use one for their height.
   const forKg = Math.round(clamp(clamp(p.weightKg, HEALTHY_BMI[0] * m2, HEALTHY_BMI[1] * m2), ...RANGE[p.sex]));
@@ -42,16 +41,5 @@ export function targetsFor(p: Eater): Targets {
     const nearest = Math.abs(forKg - a.kg) < Math.abs(forKg - b.kg) ? a.amounts : b.amounts;
     amounts = { ...nearest, cereals: between("cereals"), pulses: between("pulses") };
   }
-  // Losing weight carries more risk when someone is underweight, or older and already at a healthy weight.
-  const cut = p.goal === "fat_loss" && bmi >= (over60 ? HEALTHY_BMI[1] : HEALTHY_BMI[0]);
-  if (cut) amounts = { ...amounts, cereals: to5(amounts.cereals * 0.75), oil: amounts.oil - 5 };
-  return { ...amounts, row: level, forKg, cut };
+  return { ...amounts, row: level, forKg, energy: energyFor(p) };
 }
-
-/** Average energy per 100 g raw, p. 8. Grains assume a quarter are millets. */
-const KCAL: Record<keyof Amounts, number> = {
-  cereals: 340, pulses: 323, greens: 45, vegetables: 35, roots: 59, fruit: 59, nuts: 516, dairy: 72, oil: 900,
-};
-/** A rough figure to the nearest 50. Pulses stand in for eggs or meat, which bring similar energy. */
-export const roughKcal = (t: Amounts) =>
-  Math.round((Object.keys(KCAL) as (keyof Amounts)[]).reduce((n, k) => n + (t[k] * KCAL[k]) / 100, 0) / 50) * 50;

@@ -6,11 +6,11 @@ import { Choices } from "@/components/choices";
 import { Working } from "@/components/working";
 import { ALLERGENS, type Allergen } from "@/data/foods";
 import { saveDietAnswers } from "@/lib/diet/actions";
-import { answersSchema, type StartingAnswers } from "@/lib/diet/answers";
+import { answersSchema, mayHaveWhey, type StartingAnswers } from "@/lib/diet/answers";
 import { DAY_ACTIVITY, SEXES, STYLES, type DietPrefs } from "@/lib/diet/types";
 import { DIETS, type Diet } from "@/lib/profile";
 
-const STEPS = ["Adding up your daily amounts…", "Picking dishes for each day…", "Checking your allergies…", "Balancing the week…", "Almost there. A full week takes a little longer."];
+const STEPS = ["Working out your calories and protein…", "Picking dishes for each day…", "Checking your allergies…", "Balancing the week…", "Almost there. A full week takes a little longer."];
 const options = <T extends string>(o: Record<T, string>) => Object.entries(o) as [T, string][];
 
 export function DietQuestions({ saved }: { saved: StartingAnswers }) {
@@ -34,6 +34,7 @@ export function DietQuestions({ saved }: { saved: StartingAnswers }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (mayHaveWhey(d.diet, d.allergens) && d.whey === undefined) return setError("Answer the whey question first");
     if (!condition) return setError("Answer the health question first");
     const answers = answersSchema.safeParse({ ...d, noCondition: condition === "no" });
     if (!answers.success) return setError(answers.error.issues[0].message);
@@ -73,10 +74,10 @@ export function DietQuestions({ saved }: { saved: StartingAnswers }) {
         <h1 className="font-display text-5xl font-semibold leading-none">A few questions about food</h1>
         <p className="mt-2 text-mute">We already have your age, height, weight and goal.</p>
       </div>
-      <Choices<DietPrefs["sex"]> name="sex" legend="The guideline has separate amounts for men and women. Which should we use?" options={options(SEXES)} value={d.sex} onPick={(v) => set("sex", v)} />
+      <Choices<DietPrefs["sex"]> name="sex" legend="Calories are worked out differently for men and women. Which should we use?" options={options(SEXES)} value={d.sex} onPick={(v) => set("sex", v)} />
       <Choices<DietPrefs["activity"]> name="activity" legend="Outside your workouts, what is your day like?" options={options(DAY_ACTIVITY)} value={d.activity} onPick={(v) => set("activity", v)} />
       <Choices<Diet> name="diet" legend="Food preference" options={options(DIETS)} value={d.diet} onPick={(v) => set("diet", v)} />
-      <Choices<DietPrefs["style"]> name="style" legend="What food do you usually eat?" options={options(STYLES)} value={d.style} onPick={(v) => set("style", v)} />
+      <Choices<DietPrefs["style"]> name="style" legend="What kind of food do you want?" options={options({ ...STYLES, modern: "Modern: bowls, wraps and pasta, with some Indian meals" })} value={d.style} onPick={(v) => set("style", v)} />
       <fieldset>
         <legend className="mb-2 font-bold">Any allergies? Tick all that apply.</legend>
         {saved.guessed && <p className="mb-2 text-mute">We ticked some from what you typed at signup. Please check them.</p>}
@@ -96,6 +97,18 @@ export function DietQuestions({ saved }: { saved: StartingAnswers }) {
         Other foods you avoid (optional)
         <input className="field font-normal" maxLength={200} placeholder="Such as karela, mutton" value={d.avoidText} onChange={(e) => set("avoidText", e.target.value)} />
       </label>
+      {mayHaveWhey(d.diet, d.allergens) && (
+        <div>
+          <Choices<"no" | "yes">
+            name="whey"
+            legend="Do you want whey protein in your plan?"
+            options={[["no", "No, just food"], ["yes", "Yes, one scoop a day"]]}
+            value={d.whey === undefined ? undefined : d.whey ? "yes" : "no"}
+            onPick={(v) => set("whey", v === "yes")}
+          />
+          <p className="mt-2 text-sm text-mute">It&apos;s optional. Most people can get enough protein from food. Whey is made from milk.</p>
+        </div>
+      )}
       <Choices<"no" | "yes">
         name="condition"
         legend="Are you pregnant or breastfeeding, or do you have diabetes, kidney disease or a diet set by a doctor?"

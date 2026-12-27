@@ -17,7 +17,7 @@ export default async function DietOffer() {
     <main className="mx-auto max-w-md px-5 py-10">
       <p className="font-bold text-green">Your workout plan is ready.</p>
       <h1 className="mt-2 font-display text-5xl font-semibold leading-none">Want a diet plan too?</h1>
-      <p className="mt-3">A week of home-style meals with amounts for your body and goal, based on India&apos;s national dietary guideline. It takes a few quick questions.</p>
+      <p className="mt-3">A week of modern or Indian meals, with calories and protein for your body and goal. It takes a few quick questions.</p>
       <div className="mt-6 grid gap-3">
         <Link href="/diet/start" className="btn bg-red text-white hover:bg-[#b91d32]">Yes, make my diet plan</Link>
         <Link href="/today" className="btn border-2 border-line bg-card">Not now</Link>

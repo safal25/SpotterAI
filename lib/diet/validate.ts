@@ -1,12 +1,22 @@
 import { getFood } from "@/data/foods";
 import { WEEKDAYS } from "@/lib/dates";
-import { dayAmounts, hasFlesh } from "./assemble";
 import { canFill, dishesFor, fitsSlot, isSafe, repeats } from "./candidates";
+import { FAT_RANGE, fitDay } from "./fit";
+import { dayMacros, fatShare } from "./macros";
 import { DIET_SLOTS, DIET_SLOT_IDS, type DietPlan, type Eater } from "./types";
+
+/** Plans made before we worked out calories. They can be read, but not changed or saved again. */
+export const OLD_PLAN = "This plan was made before we added calories and protein.";
+export const isOld = (plan: DietPlan) => !plan.targets.energy;
+
+/** Vegetables and fruit never go below the guideline. The other foods move to fit the calories. */
+const AT_LEAST = ["vegetables", "greens", "roots", "fruit"] as const;
 
 /** Every problem with a plan. An empty list means it can be saved. */
 export function validateDiet(plan: DietPlan, who: Eater): string[] {
   const problems: string[] = [];
+  const energy = plan.targets.energy;
+  if (!energy) return [OLD_PLAN];
   if (plan.days.map((d) => d.weekday).sort().join() !== "0,1,2,3,4,5,6") problems.push("The plan needs all seven days.");
   const possible = DIET_SLOT_IDS.filter((slot) => canFill(slot, who, plan.avoid));
   for (const day of plan.days) {
@@ -30,14 +40,24 @@ export function validateDiet(plan: DietPlan, who: Eater): string[] {
     if (new Set(day.items.map((i) => i.slot)).size !== day.items.length) problems.push(`${name} has the same part of a meal twice.`);
     if (day.items.filter((i) => getFood(i.foodId)?.group === "flesh").length > 1)
       problems.push(`${name} has more than one egg, meat or fish dish. The guideline's amounts allow for about one a day.`);
-    const want = dayAmounts(plan.targets, hasFlesh(day));
     for (const slot of DIET_SLOT_IDS) {
-      const { group } = DIET_SLOTS[slot];
       if (!day.items.some((i) => i.slot === slot) && possible.includes(slot)) problems.push(`${name} is missing ${DIET_SLOTS[slot].label} at ${DIET_SLOTS[slot].meal}.`);
-      if (totals[group] !== undefined && totals[group] !== want[group]) {
-        problems.push(`${name}'s ${group} don't add up to the daily amount.`);
-        delete totals[group];
-      }
+    }
+    for (const group of AT_LEAST) if (totals[group] !== undefined && totals[group] < plan.targets[group]) problems.push(`${name} doesn't have enough ${group}.`);
+    if (problems.length) continue;
+    // Some diets can't reach every target, so a miss only counts if better portions exist.
+    const misses = (d: typeof day) => {
+      const m = dayMacros(d, plan), fat = fatShare(m);
+      return [
+        Math.abs(m.kcal - energy.kcal) > energy.kcal * 0.05 && "calories don't match your target",
+        m.protein < energy.proteinLeast && "protein is too low",
+        (fat < FAT_RANGE[0] - 0.01 || fat > FAT_RANGE[1] + 0.01) && "fat is outside the healthy range",
+      ].filter((x) => x !== false);
+    };
+    const missed = misses(day);
+    if (missed.length) {
+      const refit = misses({ weekday: day.weekday, ...fitDay(day.items, { ...plan.targets, energy }) });
+      for (const m of missed) if (!refit.includes(m)) problems.push(`${name}'s ${m}.`);
     }
   }
   return [...new Set(problems)];

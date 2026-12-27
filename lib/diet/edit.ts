@@ -2,9 +2,9 @@ import { getFood, type Food } from "@/data/foods";
 import { WEEKDAYS } from "@/lib/dates";
 import { hasFlesh, notesFor, wantFor, withPortions } from "./assemble";
 import { nameOf } from "./avoid";
-import { dishesFor, freshFor, isProtein, isSafe, repeats } from "./candidates";
-import { DIET_SLOTS, type DietDay, type DietItem, type DietPlan, type DietSlot, type Eater } from "./types";
-import { validateDiet } from "./validate";
+import { dishesFor, freshFor, isModern, isProtein, isSafe, mealItems, mealsFor, namedMeal, repeats } from "./candidates";
+import { DIET_SLOTS, MEALS, type DietDay, type DietItem, type DietPlan, type DietSlot, type Eater } from "./types";
+import { isOld, OLD_PLAN, validateDiet } from "./validate";
 
 /** Every way a diet plan can change, used by both the coach's tools and the buttons. */
 export type DietEdit =
@@ -21,9 +21,11 @@ export function dishOptions(plan: DietPlan, who: Eater, weekday: number, slot: D
   const now = day?.items.find((i) => i.slot === slot);
   if (!day || !now) return [];
   const others = day.items.filter((i) => i !== now);
-  return dishesFor(slot, who, plan.avoid).filter(
-    (f) => f.id !== now.foodId && !repeats(f, slot, others.map((i) => i.foodId)) && !(f.group === "flesh" && hasFlesh({ items: others })),
-  );
+  const modern = isModern(who, weekday, DIET_SLOTS[slot].meal);
+  return dishesFor(slot, who, plan.avoid)
+    .filter((f) => f.id !== now.foodId && !repeats(f, slot, others.map((i) => i.foodId)) && !(f.group === "flesh" && hasFlesh({ items: others })))
+    // Dishes in the same style as the meal come first.
+    .sort((a, b) => Number((b.style === "modern") === modern) - Number((a.style === "modern") === modern));
 }
 
 /** Replaces dishes that no longer fit, choosing the ones used least that week. */
@@ -33,19 +35,36 @@ function refill(plan: DietPlan, who: Eater, mustChange: (item: DietItem, day: Di
   const days = plan.days.map((day) => {
     if (!day.items.some((i) => mustChange(i, day))) return day;
     let items: Pick<DietItem, "slot" | "foodId">[] = day.items;
-    for (const item of day.items.filter((i) => mustChange(i, day))) {
+    const changing = day.items.filter((i) => mustChange(i, day));
+    // A burrito bowl without its chicken isn't one, so look for another whole meal first.
+    for (const { id: meal } of MEALS) {
+      const named = namedMeal(day.items, meal);
+      const slots = named ? mealItems(named, meal).map((i) => i.slot) : [];
+      const lost = changing.filter((i) => slots.includes(i.slot));
+      if (!lost.length || !isModern(who, day.weekday, meal)) continue;
+      const others = items.filter((i) => !slots.includes(i.slot));
+      const want = meatFree === day.weekday || hasFlesh({ items: others }) || !isFlesh(named!.protein) ? "any" : wantFor(`${meal}_protein` as DietSlot, day.weekday, who.diet);
+      const next = mealsFor(meal, who, plan.avoid, want, others.map((i) => i.foodId)).sort((a, b) => (count.get(a.protein) ?? 0) - (count.get(b.protein) ?? 0))[0];
+      if (!next) continue;
+      const parts = mealItems(next, meal);
+      count.set(next.protein, (count.get(next.protein) ?? 0) + 1);
+      items = items.map((i) => parts.find((p) => p.slot === i.slot) ?? i);
+      for (const i of lost) changing.splice(changing.indexOf(i), 1);
+    }
+    for (const item of changing) {
       const others = items.filter((i) => i.slot !== item.slot);
       const want = meatFree === day.weekday || (isProtein(item.slot) && !isFlesh(item.foodId)) ? "any" : wantFor(item.slot, day.weekday, who.diet);
-      const next = freshFor(item.slot, who, plan.avoid, want, others.map((i) => i.foodId)).sort((a, b) => (count.get(a.id) ?? 0) - (count.get(b.id) ?? 0))[0];
+      const next = freshFor(item.slot, who, plan.avoid, want, others.map((i) => i.foodId), day.weekday).sort((a, b) => (count.get(a.id) ?? 0) - (count.get(b.id) ?? 0))[0];
       if (next) count.set(next.id, (count.get(next.id) ?? 0) + 1);
       items = next ? items.map((i) => (i.slot === item.slot ? { slot: i.slot, foodId: next.id } : i)) : others;
     }
-    return { ...day, items: withPortions(items, plan.targets) };
+    return withPortions(day, items, plan.targets);
   });
   return { ...plan, days };
 }
 
 export function applyDietEdit(plan: DietPlan, who: Eater, edit: DietEdit): DietEditResult {
+  if (isOld(plan)) return { ok: false, error: `${OLD_PLAN} Make a new plan to change it.` };
   let next: DietPlan;
   let change: string;
 
@@ -83,7 +102,7 @@ export function applyDietEdit(plan: DietPlan, who: Eater, edit: DietEdit): DietE
         };
       }
       const items = day.items.map((i) => (i === item ? { slot: i.slot, foodId: to.id } : i));
-      next = { ...plan, days: plan.days.map((d) => (d === day ? { ...d, items: withPortions(items, plan.targets) } : d)) };
+      next = { ...plan, days: plan.days.map((d) => (d === day ? withPortions(d, items, plan.targets) : d)) };
       change = `${name} ${DIET_SLOTS[edit.slot].meal}: ${getFood(item.foodId)!.name} → ${to.name}`;
     }
   }

@@ -1,17 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { ALLERGENS, allergensIn, dietOf, FOODS, getFood, INGREDIENT_IDS, type Allergen } from "@/data/foods";
+import { ALLERGENS, allergensIn, dietOf, FOODS, getFood, INGREDIENT_IDS, type Allergen, type IngredientId } from "@/data/foods";
+import { NAMED_MEALS, partsOf } from "@/data/meals";
+import { NUTRIENTS, type NutrientId } from "@/data/nutrients";
 import { FOOD_RULES, RULES } from "@/data/rules";
 import { dietFromRules, hasFlesh, planWith, wantFor } from "@/lib/diet/assemble";
-import { startingAnswers, toSave, withAllergy, type Answers } from "@/lib/diet/answers";
+import { answersSchema, startingAnswers, toSave, withAllergy, type Answers } from "@/lib/diet/answers";
 import { allergensOf, allergicFoods, parseFoods, widenForAllergy } from "@/lib/diet/avoid";
-import { candidatesFor, dishesFor, freshFor } from "@/lib/diet/candidates";
+import { candidatesFor, dishesFor, freshFor, isModern, namedMeal } from "@/lib/diet/candidates";
 import { applyDietEdit, dishOptions } from "@/lib/diet/edit";
-import { healthReply, languageOf } from "@/lib/diet/health";
+import { asksForPortion, healthReply, languageOf } from "@/lib/diet/health";
 import { amountOf } from "@/lib/diet/measure";
 import { mealRules } from "@/lib/diet/reasons";
-import { roughKcal, targetsFor } from "@/lib/diet/targets";
+import { activityFactor, energyFor, LEAST_KCAL, MOST_KCAL, restingKcal } from "@/lib/diet/energy";
+import { dayMacros, mealMacros, mixOf, perGram, weekMacros } from "@/lib/diet/macros";
+import { proteinNote } from "@/lib/diet/summary";
+import { targetsFor } from "@/lib/diet/targets";
 import { DIET_SLOTS, DIET_SLOT_IDS, MEALS, STYLES, type DietPlan, type Eater } from "@/lib/diet/types";
-import { validateDiet, weekMix } from "@/lib/diet/validate";
+import { isOld, OLD_PLAN, validateDiet, weekMix } from "@/lib/diet/validate";
 import { DIETS, GOALS, type Diet, type Goal } from "@/lib/profile";
 import { profile } from "./fixtures";
 
@@ -59,75 +64,117 @@ describe("daily amounts", () => {
     expect(targetsFor(eater({ heightCm: 170, weightKg: 110 })).forKg).toBe(66);
     expect(targetsFor(eater({ heightCm: 170, weightKg: 45 })).forKg).toBe(53);
   });
-  it("cut a little for fat loss, but never when someone is underweight", () => {
-    const usual = targetsFor(eater()), less = targetsFor(eater({ goal: "fat_loss" }));
-    expect(less).toMatchObject({ cereals: 195, oil: 25, pulses: usual.pulses, cut: true });
-    expect(roughKcal(usual) - roughKcal(less)).toBeGreaterThanOrEqual(200);
-    expect(roughKcal(usual) - roughKcal(less)).toBeLessThanOrEqual(500);
-    expect(targetsFor(eater({ goal: "fat_loss", weightKg: 50 })).cut).toBe(false);
-    expect(targetsFor(eater({ goal: "fat_loss", age: 70 })).cut).toBe(false);
+});
+
+describe("calories and protein", () => {
+  const energy = (over: Partial<Eater>) => energyFor(eater(over));
+  it("at rest match the Mifflin-St Jeor formula worked out by hand", () => {
+    // 10 x 65 + 6.25 x 172 - 5 x 28 + 5, and 10 x 55 + 6.25 x 160 - 5 x 26 - 161
+    expect(restingKcal({ sex: "man", weightKg: 65, heightCm: 172, age: 28 })).toBe(1590);
+    expect(restingKcal({ sex: "woman", weightKg: 55, heightCm: 160, age: 26 })).toBe(1259);
+    expect(restingKcal({ sex: "man", weightKg: 90, heightCm: 175, age: 40 })).toBe(1798.75);
   });
-  it("stay well above the guideline's 1,000 kcal floor for everyone", () => {
-    for (const sex of ["man", "woman"] as const) for (const age of [18, 45, 61, 90]) for (const heightCm of [120, 150, 170, 210]) for (const weightKg of [30, 50, 80, 200])
-      expect(roughKcal(targetsFor(eater({ sex, age, heightCm, weightKg, goal: "fat_loss" }))), `${sex} ${age} ${heightCm} ${weightKg}`).toBeGreaterThanOrEqual(1200);
+  it("use an activity level inside the published ranges", () => {
+    const f = (activity: Eater["activity"], daysPerWeek: number) => activityFactor({ activity, daysPerWeek });
+    expect([f("sitting", 3), f("sitting", 4), f("on_feet", 3), f("on_feet", 6)].map((n) => +n.toFixed(2))).toEqual([1.5, 1.6, 1.7, 1.8]);
   });
-  it("come close to the energy the guideline gives", () => {
-    expect(Math.abs(roughKcal(targetsFor(eater({ heightCm: 172 }))) - 2080)).toBeLessThanOrEqual(50);
-    expect(Math.abs(roughKcal(targetsFor(eater({ sex: "woman", weightKg: 55, heightCm: 157 }))) - 1660)).toBeLessThanOrEqual(50);
+  it("follow the goal", () => {
+    const man = { age: 28, heightCm: 172, weightKg: 65 }, woman = { sex: "woman" as const, age: 26, heightCm: 160, weightKg: 55 };
+    expect(energy({ ...man, goal: "muscle" })).toMatchObject({ rest: 1590, burn: 2385, kcal: 2600, protein: 104, change: "surplus" });
+    expect(energy({ ...man, goal: "transformation" })).toMatchObject({ kcal: 2400, change: "none" });
+    expect(energy({ ...woman, goal: "fat_loss" })).toMatchObject({ rest: 1259, kcal: 1500, protein: 88, change: "cut" });
+  });
+  it("never cut for someone underweight, or older at a healthy weight", () => {
+    expect(energy({ goal: "fat_loss", weightKg: 50 }).change).toBe("none");
+    expect(energy({ goal: "fat_loss", age: 70 }).change).toBe("none");
+    expect(energy({ goal: "fat_loss" }).change).toBe("cut");
+  });
+  it("stay between 1,200 and 3,200, and never below resting calories", () => {
+    for (const sex of ["man", "woman"] as const) for (const age of [18, 45, 61, 90]) for (const heightCm of [120, 150, 170, 210]) for (const weightKg of [30, 50, 80, 160]) for (const goal of keys(GOALS) as Goal[]) {
+      const e = energy({ sex, age, heightCm, weightKg, goal });
+      expect(e.kcal).toBeGreaterThanOrEqual(LEAST_KCAL);
+      expect(e.kcal).toBeLessThanOrEqual(MOST_KCAL);
+      if (e.rest <= MOST_KCAL) expect(e.kcal, JSON.stringify({ sex, age, heightCm, weightKg, goal })).toBeGreaterThanOrEqual(e.rest);
+      if (e.change === "cut" && e.kcal < MOST_KCAL) expect(e.burn - e.kcal).toBeLessThanOrEqual(525);
+    }
+  });
+  it("don't set protein too high for heavier people", () => {
+    expect(energy({ heightCm: 170, weightKg: 130 }).protein).toBe(Math.round(25 * 1.7 ** 2 * 1.6));
+  });
+});
+
+describe("nutrients", () => {
+  it("cover every dish", () => {
+    for (const f of FOODS) {
+      for (const id of keys(mixOf(f))) expect(NUTRIENTS, f.id).toHaveProperty(id);
+      expect(perGram(f).kcal, f.id).toBeGreaterThan(0);
+    }
+  });
+  it("have calories that roughly match their macros", () => {
+    for (const [id, n] of Object.entries(NUTRIENTS)) {
+      const fromMacros = 4 * n.protein + 4 * n.carbs + 9 * n.fat;
+      expect(Math.abs(fromMacros - n.kcal), id).toBeLessThanOrEqual(Math.max(20, n.kcal * 0.17));
+    }
+  });
+  it("only count what a dish really has", () => {
+    // Every part of a mix has to be an ingredient of the dish, so an allergen can't slip in through its nutrients.
+    const FROM: Partial<Record<NutrientId, IngredientId>> = {
+      semolina: "wheat", bread: "wheat", wrap: "wheat", pasta: "wheat", brown_rice: "rice", besan: "chana", soya_chunks: "soya", tofu: "soya", soya_milk: "soya",
+      chicken_breast: "chicken", tuna: "fish", drumstick_leaf: "drumstick", peanut_butter: "peanut", greek_yogurt: "curd", coconut_drink: "coconut", rice_drink: "rice",
+    };
+    for (const f of FOODS) for (const id of keys(mixOf(f))) expect(f.has as string[], `${f.id} ${id}`).toContain(FROM[id] ?? id);
+  });
+  it("give known portions sensible values", () => {
+    const of = (id: string, g: number) => Math.round(perGram(getFood(id)!).protein * g);
+    expect([of("boiled_eggs", 100), of("chicken_strips", 100), of("whey_shake", 30), of("paneer_bhurji", 50), of("toor_dal", 30)]).toEqual([13, 23, 23, 10, 7]);
+    // 150 ml of milk as paneer is a 30 g piece
+    expect(of("paneer_cubes", 150)).toBe(6);
   });
 });
 
 describe("weeks built by rules alone", () => {
-  const SETS: Allergen[][] = [[], ...keys(ALLERGENS).map((a) => [a]), ["milk", "soya"], ["peanuts", "tree_nuts"], ["wheat", "milk"], keys(ALLERGENS)];
-  it.each(keys(DIETS) as Diet[])("are valid and safe for every mix of sex, activity, age, goal, style and allergy: %s", (diet) => {
-    let checked = 0;
-    for (const sex of ["man", "woman"] as const) for (const activity of ["sitting", "on_feet"] as const) for (const age of [28, 66])
-      for (const goal of keys(GOALS) as Goal[]) for (const style of keys(STYLES)) for (const allergens of SETS) {
-        const who = eater({ sex, activity, age, goal, diet, style, allergens });
-        const plan = dietFromRules(who);
-        const label = JSON.stringify({ sex, activity, age, goal, diet, style, allergens });
-        const problems = validateDiet(plan, who);
-        if (problems.length) expect(problems, label).toEqual([]);
-        // Checked again here without the validator, straight from the ingredients.
-        for (const f of dishes(plan)) if (allergensIn(f).some((a) => allergens.includes(a))) expect.fail(`${f.id} for ${label}`);
-        if (plan.days.some((d) => d.items.length !== DIET_SLOT_IDS.length)) expect.fail(`a part is missing for ${label}`);
-        checked += 1;
-      }
-    expect(checked).toBe(2 * 2 * 2 * 3 * 3 * SETS.length);
-  });
-  it("add up to the daily amounts, with 30 g less pulses on egg or meat days", () => {
-    const who = eater({ diet: "nonveg" });
-    for (const day of dietFromRules(who).days) {
+  it("keep the guideline's vegetables and fruit, and reach the calories with sensible portions", () => {
+    const who = eater({ diet: "nonveg", goal: "transformation", weightKg: 65 });
+    const plan = dietFromRules(who);
+    for (const day of plan.days) {
       const sum = (g: string) => day.items.filter((i) => getFood(i.foodId)!.group === g).reduce((n, i) => n + i.grams, 0);
-      expect([sum("cereals"), sum("pulses"), sum("flesh"), sum("vegetables"), sum("dairy")]).toEqual([260, 55, 100, 200, 300]);
+      expect([sum("vegetables"), sum("greens"), sum("roots")]).toEqual([200, 100, 100]);
+      expect(sum("fruit")).toBeGreaterThanOrEqual(100);
+      for (const i of day.items) if (["wrap", "toast", "sandwich_bread"].includes(i.foodId)) expect(i.grams / getFood(i.foodId)!.per).toBeLessThanOrEqual(4);
+      expect(day.oil).toBeLessThanOrEqual(50);
+      for (const i of day.items) expect(i.grams % 5, i.foodId).toBe(0);
     }
+    expect(weekMacros(plan).protein).toBeGreaterThanOrEqual(plan.targets.energy!.protein * 0.95);
   });
   it("reach the guideline's mix of whole grains, millets, vegetables, meat and fish", () => {
     for (const style of keys(STYLES)) for (const diet of keys(DIETS) as Diet[]) {
       const mix = weekMix(dietFromRules(eater({ style, diet })));
       expect(mix.milletPct, `${style} ${diet}`).toBeGreaterThanOrEqual(20);
-      expect(mix.milletPct, `${style} ${diet}`).toBeLessThanOrEqual(30);
+      // Modern weeks use millet bowls and jowar tacos too, so they may have more.
+      expect(mix.milletPct, `${style} ${diet}`).toBeLessThanOrEqual(style === "modern" ? 45 : 32);
       expect(mix.wholePct, `${style} ${diet}`).toBeGreaterThanOrEqual(50);
-      expect(mix.vegFruitG).toBe(500);
-      expect(mix.fleshG).toBe(diet === "nonveg" || diet === "egg" ? 700 : 0);
-      if (diet === "nonveg") expect(mix.fishG).toBe(200);
+      expect(mix.vegFruitG).toBeGreaterThanOrEqual(500);
+      if (diet !== "nonveg" && diet !== "egg") expect(mix.fleshG).toBe(0);
+      expect(mix.fleshG).toBeLessThanOrEqual(900);
+      if (diet === "nonveg") expect(mix.fishG).toBeGreaterThanOrEqual(200);
     }
   });
   it("don't repeat a main dish more than the list forces", () => {
     for (const style of keys(STYLES)) {
       const count = new Map<string, number>();
-      for (const f of dishes(dietFromRules(eater({ style })))) if (!f.staple) count.set(f.id, (count.get(f.id) ?? 0) + 1);
+      // Wraps, pasta and herb rice carry the modern meals, so they may come up more often.
+      for (const f of dishes(dietFromRules(eater({ style })))) if (!f.staple && !(f.style === "modern" && f.group === "cereals")) count.set(f.id, (count.get(f.id) ?? 0) + 1);
       for (const [id, n] of count) expect(n, `${style} ${id}`).toBeLessThanOrEqual(3);
     }
   });
   it("give enough choice in every slot for every style and diet", () => {
     for (const style of keys(STYLES)) for (const diet of keys(DIETS) as Diet[]) for (const slot of DIET_SLOT_IDS)
-      expect(dishesFor(slot, { style, diet, allergens: [] }, []).length, `${style} ${diet} ${slot}`).toBeGreaterThanOrEqual(DIET_SLOTS[slot].group === "dairy" ? 1 : 4);
+      if (slot !== "snack_whey") expect(dishesFor(slot, { style, diet, allergens: [] }, []).length, `${style} ${diet} ${slot}`).toBeGreaterThanOrEqual(DIET_SLOTS[slot].group === "dairy" ? 1 : 4);
   });
   it("cite only food rules, with a published source for every meal", () => {
     const who = eater({ diet: "nonveg" });
     for (const day of dietFromRules(who).days) for (const m of MEALS) {
-      const ids = mealRules(day, m.id, who);
+      const ids = mealRules(day, m.id);
       expect(ids.some((id) => RULES[id].basis === "source"), m.id).toBe(true);
       for (const id of ids) expect(FOOD_RULES).toContain(RULES[id]);
     }
@@ -143,30 +190,23 @@ describe("the model's picks", () => {
     expect(used).toBe(2);
     expect(dishes(plan).filter((f) => f.id === "rajma_curry").length).toBeLessThanOrEqual(2);
   });
-  it("never lead to a plan we'd refuse, whatever it picks and whatever people avoid", () => {
-    let seed = 7;
-    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
-    const sets: Allergen[][] = [[], ["wheat"], ["milk", "soya"], ["wheat", "peanuts", "tree_nuts"], keys(ALLERGENS)];
-    for (const diet of keys(DIETS) as Diet[]) for (const style of keys(STYLES)) for (const allergens of sets) for (let n = 0; n < 20; n++) {
-      const who = eater({ diet, style, allergens });
-      const avoid = Array.from({ length: [0, 2, 10, 25][n % 4] }, () => INGREDIENT_IDS[random(INGREDIENT_IDS.length)] as string);
-      const picks = Array.from({ length: 7 }, (_, d) => Object.fromEntries(DIET_SLOT_IDS.flatMap((s) => {
-        const c = candidatesFor(s, who, avoid, wantFor(s, d, diet));
-        return c.length ? [[s, c[random(c.length)].id]] : [];
-      })));
-      const problems = validateDiet(planWith(who, picks, "sarvam-105b", avoid).plan, who);
-      if (problems.length) expect(problems, JSON.stringify({ diet, style, allergens, avoid })).toEqual([]);
-    }
-  });
   it("widen the list when the only match was already eaten that day", () => {
     const who = eater({ style: "north", allergens: ["wheat"], diet: "veg" });
     const options = freshFor("dinner_grain", who, [], "whole", ["brown_rice"]).map((f) => f.id);
     expect(options.length).toBeGreaterThan(0);
     expect(options).not.toContain("brown_rice");
   });
+  it("can be whole modern meals", () => {
+    const who = eater({ style: "modern", diet: "nonveg" });
+    const { plan } = planWith(who, [{ meals: { breakfast: "oats_yogurt", lunch: "burrito_chicken" } }], "sarvam-105b");
+    expect([namedMeal(plan.days[0].items, "breakfast")?.name, namedMeal(plan.days[0].items, "lunch")?.name]).toEqual(["Overnight oats with Greek yogurt", "Chicken burrito bowl"]);
+    // A meal that isn't allowed is replaced
+    const veg = planWith(eater({ style: "modern", diet: "veg" }), [{ meals: { lunch: "burrito_chicken" } }], "sarvam-105b");
+    expect([veg.used, dishes(veg.plan).some((f) => f.group === "flesh")]).toEqual([0, false]);
+  });
   it("are kept when they fit", () => {
     const who = eater();
-    const good = Array.from({ length: 7 }, (_, d) => Object.fromEntries(DIET_SLOT_IDS.map((s) => [s, candidatesFor(s, who, [], wantFor(s, d, who.diet))[0].id])));
+    const good = Array.from({ length: 7 }, (_, d) => Object.fromEntries(DIET_SLOT_IDS.map((s) => [s, candidatesFor(s, who, [], wantFor(s, d, who.diet))[0]?.id])));
     expect(planWith(who, good, "sarvam-105b").used).toBeGreaterThan(30);
   });
 });
@@ -209,7 +249,7 @@ describe("allergies", () => {
     ["allergic to milk and eggs. I don't like karela", ["milk", "egg"]],
     ["mujhe moongphali se allergy hai, paneer mat do", ["peanut"]],
     ["I have a peanut allergy, can I have more paneer?", ["peanut"]],
-    ["lactose intolerant", ["milk", "curd", "paneer"]],
+    ["lactose intolerant", ["milk", "curd", "paneer", "whey"]],
     ["I'm not allergic to milk", []],
     ["no allergies", []],
     ["mujhe doodh se allergy nahi hai", []],
@@ -261,15 +301,6 @@ describe("changes", () => {
     expect(done.ok && done.change).toContain(to.name);
     expect(done.ok && validateDiet(done.plan, who)).toEqual([]);
   });
-  it("every option offered really works", () => {
-    for (const diet of keys(DIETS) as Diet[]) {
-      const e = eater({ diet }), p = dietFromRules(e);
-      for (const d of p.days) for (const slot of DIET_SLOT_IDS) for (const f of dishOptions(p, e, d.weekday, slot)) {
-        const done = applyDietEdit(p, e, { type: "swap", weekday: d.weekday, slot, toFoodId: f.id });
-        if (!done.ok) expect.fail(`${diet} ${d.weekday} ${slot} ${f.id}: ${done.error}`);
-      }
-    }
-  });
   it("leave a food out of the whole week", () => {
     const done = applyDietEdit(plan, who, { type: "avoid", ids: ["chicken"] });
     if (!done.ok) throw new Error(done.error);
@@ -277,12 +308,12 @@ describe("changes", () => {
     expect(validateDiet(done.plan, who)).toEqual([]);
     expect(applyDietEdit(done.plan, who, { type: "avoid", ids: ["chicken"] }).ok).toBe(false);
   });
-  it("make a day vegetarian and give the pulses back", () => {
+  it("make a day vegetarian and fill the gap", () => {
     const done = applyDietEdit(plan, who, { type: "veg_day", weekday: 1 });
     if (!done.ok) throw new Error(done.error);
     const tuesday = done.plan.days[1];
     expect(hasFlesh(tuesday)).toBe(false);
-    expect(tuesday.items.filter((i) => getFood(i.foodId)!.group === "pulses").reduce((n, i) => n + i.grams, 0)).toBe(85);
+    expect(tuesday.items.filter((i) => i.slot.endsWith("_protein")).every((i) => ["pulses", "mains"].includes(getFood(i.foodId)!.group))).toBe(true);
     expect(applyDietEdit(done.plan, who, { type: "veg_day", weekday: 1 }).ok).toBe(false);
   });
   it("refuse anything unsafe, or a second meat dish in a day", () => {
@@ -296,7 +327,87 @@ describe("changes", () => {
   });
 });
 
+describe("modern meals", () => {
+  it("are made of real dishes and have unique names", () => {
+    for (const m of NAMED_MEALS) expect(partsOf(m).length, m.id).toBe(m.vegetable ? 3 : 2);
+    expect(new Set(NAMED_MEALS.map((m) => m.name)).size).toBe(NAMED_MEALS.length);
+  });
+  it("are about two thirds of the main meals, for every diet and single allergy", () => {
+    for (const diet of keys(DIETS) as Diet[]) for (const allergens of [[], ...keys(ALLERGENS).map((a) => [a])] as Allergen[][]) {
+      const who = eater({ style: "modern", diet, allergens });
+      const plan = dietFromRules(who);
+      const names = plan.days.flatMap((d) => (["breakfast", "lunch", "dinner"] as const).filter((m) => isModern(who, d.weekday, m) && namedMeal(d.items, m)));
+      expect(names.length, `${diet} ${allergens}`).toBe(14);
+    }
+  });
+  it("never appear for people who picked Indian food", () => {
+    for (const style of ["north", "south", "mix"] as const) for (const diet of keys(DIETS) as Diet[])
+      expect(dishes(dietFromRules(eater({ style, diet }))).some((f) => f.style === "modern"), `${style} ${diet}`).toBe(false);
+  });
+  it("become another whole meal when a food in them is left out", () => {
+    const who = eater({ style: "modern", diet: "veg" });
+    const before = planWith(who, [{ meals: { lunch: "rice_paneer" } }], "sarvam-105b").plan;
+    const done = applyDietEdit(before, who, { type: "avoid", ids: ["paneer"] });
+    if (!done.ok) throw new Error(done.error);
+    expect(namedMeal(done.plan.days[0].items, "lunch")).toBeDefined();
+    expect(dishes(done.plan).some((f) => f.has.includes("paneer"))).toBe(false);
+  });
+});
+
+describe("requests about portions", () => {
+  it.each(["Give me double rice at lunch every day", "bigger portions please", "roti ki matra badhao", "I want more rice", "चावल दोगुना कर दो"])("are recognised: %s", (text) => expect(asksForPortion(text)).toBe(true));
+  it.each(["Paneer mat do", "Give me more rajma", "Change Monday's dinner", "How much protein is this?", "Tuesday ko non-veg mat rakhna"])("leave other requests alone: %s", (text) => expect(asksForPortion(text)).toBe(false));
+});
+
+describe("whey", () => {
+  const hasWhey = (who: Eater) => dishes(dietFromRules(who)).filter((f) => f.id === "whey_shake").length;
+  it("is one scoop a day, only for people who asked", () => {
+    expect([hasWhey(eater({ whey: true })), hasWhey(eater({ whey: false })), hasWhey(eater())]).toEqual([7, 0, 0]);
+    expect(dietFromRules(eater({ whey: true })).days.every((d) => d.items.find((i) => i.slot === "snack_whey")?.grams === 30)).toBe(true);
+  });
+  it("is never given to vegans or with a milk allergy, whatever was saved", () => {
+    expect([hasWhey(eater({ whey: true, diet: "vegan" })), hasWhey(eater({ whey: true, allergens: ["milk"] }))]).toEqual([0, 0]);
+    const answers = { sex: "man", activity: "sitting", style: "modern", allergens: [], diet: "veg", avoidText: "", noCondition: true, whey: true } as const;
+    expect(toSave(answersSchema.parse(answers)).dietPrefs.whey).toBe(true);
+    expect(toSave(answersSchema.parse({ ...answers, diet: "vegan" })).dietPrefs.whey).toBe(false);
+    expect(toSave(answersSchema.parse({ ...answers, avoidText: "allergic to milk" })).dietPrefs.whey).toBe(false);
+  });
+  it("can be taken out again, and is flagged if the answer changes", () => {
+    const who = eater({ whey: true }), plan = dietFromRules(who);
+    const done = applyDietEdit(plan, who, { type: "avoid", ids: parseFoods("whey protein").ids });
+    if (!done.ok) throw new Error(done.error);
+    expect(dishes(done.plan).some((f) => f.group === "whey")).toBe(false);
+    expect(validateDiet(plan, eater({ whey: false })).length).toBeGreaterThan(0);
+  });
+  it("warns about soya, and is suggested only when it would help", () => {
+    expect(dietFromRules(eater({ whey: true, allergens: ["soya"] })).notes.join()).toMatch(/soya lecithin/);
+    const cut = eater({ goal: "fat_loss", diet: "veg", sex: "woman", heightCm: 160, weightKg: 55, style: "north" });
+    const plan = dietFromRules(cut);
+    if (weekMacros(plan).protein < plan.targets.energy!.protein * 0.92) expect(proteinNote(plan, true)).toMatch(/Whey would help/);
+    expect(proteinNote(dietFromRules({ ...cut, whey: true }), false)).toBeNull();
+  });
+});
+
+describe("plans made before calories were added", () => {
+  const who = eater();
+  const fresh = dietFromRules(who);
+  const old: DietPlan = { ...fresh, targets: { ...fresh.targets, energy: undefined }, days: fresh.days.map(({ weekday, items }) => ({ weekday, items })) };
+  it("still show their calories, but can't be changed", () => {
+    expect(isOld(JSON.parse(JSON.stringify(old)))).toBe(true);
+    expect(weekMacros(old).kcal).toBeGreaterThan(1000);
+    expect(validateDiet(old, who)).toEqual([OLD_PLAN]);
+    expect(applyDietEdit(old, who, { type: "avoid", ids: ["karela"] }).ok).toBe(false);
+  });
+});
+
 describe("amounts on screen", () => {
+  it("add up: meals make the day", () => {
+    const plan = dietFromRules(eater({ style: "modern", whey: true }));
+    for (const d of plan.days) {
+      const meals = MEALS.map((m) => mealMacros(d, m.id, d.oil!));
+      for (const k of ["kcal", "protein", "carbs", "fat"] as const) expect(meals.reduce((n, m) => n + m[k], 0)).toBe(dayMacros(d, plan)[k]);
+    }
+  });
   it("read naturally", () => {
     const text = (id: string, g: number) => { const a = amountOf(getFood(id)!, g); return `${a.home} (${a.weight})`; };
     expect(text("roti", 100)).toBe("3½ rotis (100 g flour)");

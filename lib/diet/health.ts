@@ -18,3 +18,7 @@ const REPLY = {
 
 /** A fixed reply if the message mentions a health condition, otherwise null. */
 export const healthReply = (text: string): string | null => (CONDITION.test(text) ? REPLY[languageOf(text)] : null);
+
+/** "Double the rice" is about portions. Swapping dishes instead would change meals nobody asked to change. */
+export const asksForPortion = (text: string) =>
+  /\b(double|triple|dugna|duguna|half)\b|\bportions?\b|\bquantity\b|\bmatra\b|मात्रा|दोगुना|\b(more|less|extra|zyada|jyada|kam) (rice|roti|rotis|chawal|oil|quantity)\b/i.test(text);

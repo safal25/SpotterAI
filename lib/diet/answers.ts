@@ -11,10 +11,14 @@ export const answersSchema = dietPrefsSchema.extend({
 });
 export type Answers = z.infer<typeof answersSchema>;
 
+/** Whey is made from milk. */
+export const mayHaveWhey = (diet: Profile["diet"], allergens: DietPrefs["allergens"]) => diet !== "vegan" && !allergens.includes("milk");
+
 /** Splits the answers into what we save. An allergy typed as text counts as a ticked box. */
-export function toSave({ sex, activity, style, allergens, diet, avoidText }: Answers): { dietPrefs: DietPrefs; diet: Profile["diet"]; allergies: string } {
+export function toSave({ sex, activity, style, allergens, diet, avoidText, whey }: Answers): { dietPrefs: DietPrefs; diet: Profile["diet"]; allergies: string } {
   const typed = allergensOf(allergicFoods(avoidText));
-  return { dietPrefs: { sex, activity, style, allergens: [...new Set([...allergens, ...typed])] }, diet, allergies: avoidText };
+  const all = [...new Set([...allergens, ...typed])];
+  return { dietPrefs: { sex, activity, style, allergens: all, whey: whey === true && mayHaveWhey(diet, all) }, diet, allergies: avoidText };
 }
 
 /** Fills the form from what we already know, including foods they told the coach to leave out. */
@@ -25,7 +29,8 @@ export function startingAnswers(profile: Profile, prefs: DietPrefs | null, plan:
   return {
     sex: prefs?.sex,
     activity: prefs?.activity,
-    style: prefs?.style,
+    style: prefs?.style ?? ("modern" as const),
+    whey: prefs?.whey,
     diet: profile.diet,
     allergens,
     avoidText: [profile.allergies, ...told.map(nameOf)].filter(Boolean).join(", "),
@@ -41,5 +46,5 @@ export function withAllergy(profile: Profile, prefs: DietPrefs, ids: string[]): 
   const known = parseFoods(profile.allergies).ids;
   const others = ids.filter((id) => !allergensOf([id]).length && !known.includes(id)).map(nameOf);
   const allergies = [profile.allergies, ...others].filter(Boolean).join(", ");
-  return { dietPrefs: { ...prefs, allergens: [...new Set([...prefs.allergens, ...found])] }, allergies: allergies.length <= 200 ? allergies : profile.allergies };
+  return { dietPrefs: { ...prefs, allergens: [...new Set([...prefs.allergens, ...found])], whey: prefs.whey === true && !found.includes("milk") }, allergies: allergies.length <= 200 ? allergies : profile.allergies };
 }
