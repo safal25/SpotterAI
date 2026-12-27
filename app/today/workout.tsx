@@ -2,9 +2,11 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Barbell } from "@/components/barbell";
+import { BurnCounter, BurnWhy } from "@/components/burn";
 import { RuleNote } from "@/components/why";
 import type { RuleId } from "@/data/rules";
 import { deleteSet, finishToday, logSet } from "@/lib/actions";
+import { addBurn, burnedBySets, dayBurn, setsIn, shown, type Burn } from "@/lib/coach/calories";
 import type { PlannedExercise } from "@/lib/plan/types";
 import { setsText } from "@/lib/voice/entries";
 import { Voice } from "./voice";
@@ -19,7 +21,11 @@ export type Item = PlannedExercise & {
 };
 const OFFLINE = "That didn't save. Check your connection and try again.";
 
-export function Workout({ scheduledFor, items, saved, minutes }: { scheduledFor: string; items: Item[]; saved: Log[]; minutes: number }) {
+export function Workout({ scheduledFor, items, saved, minutes, weightKg, burnedEarlier }: {
+  scheduledFor: string; items: Item[]; saved: Log[]; minutes: number; weightKg: number;
+  /** From workouts already finished today */
+  burnedEarlier: Burn | null;
+}) {
   const router = useRouter();
   const [logs, setLogs] = useState(saved);
   const [error, setError] = useState("");
@@ -29,6 +35,8 @@ export function Workout({ scheduledFor, items, saved, minutes }: { scheduledFor:
   const [picked, setPicked] = useState<string | null>(null);
   const open = picked ?? current;
   const left = items.filter((e) => doneSets(e.exerciseId) < e.sets).length;
+  const day = dayBurn(weightKg, minutes);
+  const soFar = shown(burnedBySets(day, setsIn(items), logs.length));
 
   return (
     <>
@@ -70,6 +78,8 @@ export function Workout({ scheduledFor, items, saved, minutes }: { scheduledFor:
         scheduledFor={scheduledFor}
         items={items.map(({ exerciseId, name, unit }) => ({ exerciseId, name, unit }))}
         onSaved={(next) => { setLogs(next); setPicked(null); }}
+        top={logs.length > 0 && <BurnCounter soFar={soFar} day={day} total={burnedEarlier && addBurn(burnedEarlier, soFar)} />}
+        more={logs.length > 0 && <BurnWhy inBar className="min-w-0 open:w-full" />}
       />
     </>
   );

@@ -1,4 +1,6 @@
+import { BurnWhy } from "@/components/burn";
 import { RuleList } from "@/components/why";
+import { burnedBySets, burnText, dayBurn, setsIn } from "@/lib/coach/calories";
 import { WEEKDAYS } from "@/lib/dates";
 import type { PlannedExercise, WorkoutPlan } from "@/lib/plan/types";
 import { weeklySets } from "@/lib/plan/validate";
@@ -6,7 +8,7 @@ import { DayMover, ExerciseTools } from "./tools";
 
 const range = (e: PlannedExercise) => `${e.sets} × ${e.repLow}–${e.repHigh}${e.unit === "sec" ? " sec" : ""}`;
 
-export function Week({ plan, editable }: { plan: WorkoutPlan; editable: boolean }) {
+export function Week({ plan, editable, weightKg }: { plan: WorkoutPlan; editable: boolean; weightKg: number }) {
   const sets = Object.entries(weeklySets(plan)).filter(([, n]) => n > 0);
   const days = [...plan.days].sort((a, b) => a.weekday - b.weekday);
   return (
@@ -17,7 +19,8 @@ export function Week({ plan, editable }: { plan: WorkoutPlan; editable: boolean 
             <summary className="flex min-h-16 items-center justify-between gap-3 rounded-xl px-4 py-2">
               <span>
                 <span className="block text-sm text-mute">{WEEKDAYS[day.weekday]}</span>
-                <span className="font-display text-3xl font-semibold leading-none">{day.title}</span>
+                <span className="block font-display text-3xl font-semibold leading-none">{day.title}</span>
+                <span className="block whitespace-nowrap text-sm text-mute">about {burnText(dayBurn(weightKg, day.minutes))} extra kcal</span>
               </span>
               <span className="text-right text-sm text-mute">
                 {day.exercises.length} exercises<br />about {day.minutes} min
@@ -33,6 +36,7 @@ export function Week({ plan, editable }: { plan: WorkoutPlan; editable: boolean 
                       <p className="shrink-0 font-display text-2xl font-medium leading-none">{range(e)}</p>
                     </div>
                     <p className="mt-0.5">{e.reason}</p>
+                    <p className="text-mute">About {burnText(burnedBySets(dayBurn(weightKg, day.minutes), setsIn(day.exercises), e.sets))} extra kcal</p>
                     <div className="mt-1 flex flex-wrap items-start gap-x-5">
                       <details className="min-w-0 open:w-full">
                         <summary className="flex min-h-11 w-fit items-center font-bold text-blue underline underline-offset-4">Why?</summary>
@@ -48,6 +52,7 @@ export function Week({ plan, editable }: { plan: WorkoutPlan; editable: boolean 
           </details>
         ))}
       </div>
+      <BurnWhy className="mt-1" />
 
       {plan.notes.length > 0 && (
         <ul className="mt-4 grid gap-2 rounded-xl bg-yellow p-4">{plan.notes.map((n) => <li key={n}>{n}</li>)}</ul>

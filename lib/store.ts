@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db, planMessages, plans, profiles, setLogs, targets, workouts } from "@/db";
 import { isLowerBody } from "./plan/candidates";
 import type { PlanDay } from "./plan/types";
-import { estimateBurn, sessionMinutes } from "./coach/calories";
+import { addBurn, burnedBySets, dayBurn, sessionMinutes, setsIn, shown, type Burn } from "./coach/calories";
 import { nextTarget, type LoggedSet } from "./coach/progression";
 import { computeStreak, nextScheduled, scheduledDates, type PlanPeriod, type Streak } from "./coach/streak";
 import { addDays, today, weekdayOf } from "./dates";
@@ -70,6 +70,10 @@ export type Today = {
   /** What the screen shows: today's workout, or the next one if started early */
   open: { slot: Slot; workout: WorkoutRow | null; logs: SetRow[]; last: Record<string, SetRow[]>; targets: Record<string, TargetRow> } | null;
   doneToday: WorkoutRow | null;
+  /** Extra calories from every workout finished today, or null if there are none */
+  burnedToday: Burn | null;
+  /** How many workouts were finished today */
+  finishedToday: number;
 };
 
 export async function getToday(userId: string, early = false): Promise<Today | null> {
@@ -84,7 +88,7 @@ export async function getToday(userId: string, early = false): Promise<Today | n
   for (let i = 0; i < 7 && next && done.some((w) => w.scheduledFor === next!.scheduledFor); i++)
     next = nextSlot(rows, next.scheduledFor);
 
-  const doneToday = done.filter((w) => w.doneOn === date).sort((a, b) => +b.finishedAt! - +a.finishedAt!)[0] ?? null;
+  const finished = done.filter((w) => w.doneOn === date).sort((a, b) => +b.finishedAt! - +a.finishedAt!);
   const pending = slot && !done.some((w) => w.scheduledFor === date) ? slot : null;
   const startedEarly = next && history.some((w) => w.status === "open" && w.scheduledFor === next!.scheduledFor);
   const chosen = pending ?? (early || startedEarly ? next : null);
@@ -93,7 +97,9 @@ export async function getToday(userId: string, early = false): Promise<Today | n
     date,
     slot,
     next,
-    doneToday,
+    doneToday: finished[0] ?? null,
+    finishedToday: finished.length,
+    burnedToday: finished.length ? finished.map((w) => ({ low: w.kcalLow ?? 0, high: w.kcalHigh ?? 0 })).reduce(addBurn) : null,
     restWalkMin: (inForce(rows, date) ?? rows[0]).content.restWalkMin,
     streak: computeStreak(scheduledDates(periodsOf(rows), date), new Set(done.map((w) => w.scheduledFor)), date),
     open: chosen && (await openSlot(userId, chosen, history)),
@@ -216,7 +222,8 @@ export async function finishWorkout(userId: string, scheduledFor: string): Promi
   const before = await recentSessions(userId, slot.day.exercises.map((e) => e.exerciseId), 1);
   const finishedAt = new Date();
   const minutes = sessionMinutes(workout.startedAt, finishedAt, slot.day.minutes);
-  const burn = estimateBurn(profile!.weightKg, minutes);
+  // The same sum as the counter on screen, so the number doesn't jump at the end.
+  const burn = shown(burnedBySets(dayBurn(profile!.weightKg, slot.day.minutes), setsIn(slot.day.exercises), logs.length));
 
   const goals = slot.day.exercises.flatMap((ex) => {
     const target = nextTarget({

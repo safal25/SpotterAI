@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateBurn, sessionMinutes } from "@/lib/coach/calories";
+import { burnedBySets, burnText, dayBurn, sessionMinutes, setsIn, shown } from "@/lib/coach/calories";
 import { nextTarget, workingWeight } from "@/lib/coach/progression";
 import { computeStreak, nextScheduled, scheduledDates } from "@/lib/coach/streak";
 import { addDays, isDate, today, weekdayOf } from "@/lib/dates";
@@ -85,9 +85,31 @@ describe("dates in Indian time", () => {
 });
 
 describe("calories", () => {
-  it("returns a rounded range", () => {
-    expect(estimateBurn(70, 60)).toEqual({ low: 245, high: 350 });
-    expect(estimateBurn(70, 0)).toEqual({ low: 0, high: 0 });
+  const day = dayBurn(70, 60);
+  it("leaves out resting calories: 70 kg for 60 minutes is 175 to 280", () => {
+    expect(shown(day)).toEqual({ low: 175, high: 280 });
+    expect(dayBurn(70, 0)).toEqual({ low: 0, high: 0 });
+  });
+  it("counts each set as an equal share", () => {
+    expect(shown(burnedBySets(day, 20, 10))).toEqual({ low: 90, high: 140 });
+    expect(burnedBySets(day, 20, 20)).toEqual(day);
+    expect(shown(burnedBySets(day, 20, 0))).toEqual({ low: 0, high: 0 });
+    expect(burnedBySets(day, 0, 3)).toEqual({ low: 0, high: 0 });
+  });
+  it("stops at 1.5 times the workout", () => {
+    expect(burnedBySets(day, 20, 30)).toEqual({ low: 262.5, high: 420 });
+    expect(burnedBySets(day, 20, 200)).toEqual({ low: 262.5, high: 420 });
+  });
+  it("rounds only at the end, so small sets still add up to the day", () => {
+    const small = dayBurn(48, 31);
+    const parts = Array.from({ length: 13 }, () => burnedBySets(small, 13, 1));
+    expect(parts.reduce((n, p) => n + p.low, 0)).toBeCloseTo(small.low);
+    expect(shown(burnedBySets(small, 13, 13))).toEqual(shown(small));
+  });
+  it("shows one number when both ends round to the same", () => {
+    expect(burnText({ low: 4, high: 6 })).toBe("5");
+    expect(burnText(day)).toBe("175–280");
+    expect(setsIn([{ sets: 3 }, { sets: 4 }])).toBe(7);
   });
   it("falls back to the planned time when the clock is unrealistic", () => {
     const t = (min: number) => new Date(Date.UTC(2026, 11, 26, 10, min));

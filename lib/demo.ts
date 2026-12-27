@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { and, count, eq, gte } from "drizzle-orm";
 import { db, dietPlans, plans, profiles, setLogs, targets, user, workouts } from "@/db";
 import { auth } from "./auth";
-import { estimateBurn } from "./coach/calories";
+import { burnedBySets, dayBurn, setsIn, shown } from "./coach/calories";
 import { nextTarget, type LoggedSet, type NextTarget } from "./coach/progression";
 import { addDays, today, weekdayOf } from "./dates";
 import { dietFromRules } from "./diet/assemble";
@@ -71,7 +71,8 @@ export async function createDemo(): Promise<void> {
       const id = crypto.randomUUID();
       const startedAt = new Date(`${d}T07:10:00+05:30`);
       const minutes = day.minutes - 4 + (session % 4) * 2;
-      const burn = estimateBurn(DEMO.weightKg, minutes);
+      const planned = setsIn(day.exercises); // every planned set is logged below
+      const burn = shown(burnedBySets(dayBurn(DEMO.weightKg, day.minutes), planned, planned));
       workoutRows.push({
         id, userId, planId: plan.id, dayId: day.id, title: day.title, scheduledFor: d, doneOn: d, status: "done",
         startedAt, finishedAt: new Date(+startedAt + minutes * 60000), minutes, kcalLow: burn.low, kcalHigh: burn.high,

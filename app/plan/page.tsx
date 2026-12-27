@@ -33,7 +33,7 @@ export default async function PlanPage() {
       <Shell user={user} tab="plan">
         <h1 className="font-display text-5xl font-semibold leading-none">Your week</h1>
         <p className="mt-1 text-mute">{about} {active!.startDate! > today() ? "Starts" : "Started"} {formatDay(active!.startDate!)}.</p>
-        <Week plan={row.content} editable={false} />
+        <Week plan={row.content} editable={false} weightKg={profile.weightKg} />
         <div className="mt-6"><ReviseButton /></div>
       </Shell>
     );
@@ -46,7 +46,7 @@ export default async function PlanPage() {
       <p className="mt-1 text-mute">
         {about} {active ? "Your current plan stays in use until you save this one." : "Swap anything you don't like, or ask the coach below."}
       </p>
-      <Week plan={row.content} editable />
+      <Week plan={row.content} editable weightKg={profile.weightKg} />
       <Coach
         api="/api/plan-chat"
         ideas={["Swap squats for something easier", "Sunday ko gym band hai", "Why only 2 to 3 sets?"]}

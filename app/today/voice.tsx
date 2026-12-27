@@ -14,7 +14,9 @@ const TAP_MS = 400; // A quick tap records until the next tap
 /** A silent clip. Playing it during the tap lets iPhones play the reply later. */
 const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
 
-export function Voice({ scheduledFor, items, onSaved }: {
+export function Voice({ scheduledFor, items, onSaved, top, more }: {
+  /** Shown above and beside the controls in the bar, which stays in view */
+  top?: React.ReactNode; more?: React.ReactNode;
   scheduledFor: string; items: { exerciseId: string; name: string; unit: "reps" | "sec" }[]; onSaved: (logs: Log[]) => void;
 }) {
   const [stage, setStage] = useState<Stage>("idle");
@@ -157,6 +159,7 @@ export function Voice({ scheduledFor, items, onSaved }: {
 
   return (
     <section aria-label="Log by voice" className="sticky bottom-0 -mx-4 mt-6 border-t border-line bg-floor px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+      {top}
       <div aria-live="polite">
         {error && <p role="alert" className="mb-2 text-red">{error}</p>}
         {said && stage === "idle" && <p className="mb-2">{said}</p>}
@@ -216,9 +219,12 @@ export function Voice({ scheduledFor, items, onSaved }: {
           {label}
         </button>
       )}
-      <button type="button" className="mt-1 min-h-11 cursor-pointer text-mute underline underline-offset-4" onClick={() => { setTyping(!typing); setError(""); }}>
-        {typing ? "Use the microphone" : "Type it instead"}
-      </button>
+      <div className="mt-1 flex flex-wrap items-start justify-between gap-x-4">
+        <button type="button" className="min-h-11 cursor-pointer text-mute underline underline-offset-4" onClick={() => { setTyping(!typing); setError(""); }}>
+          {typing ? "Use the microphone" : "Type it instead"}
+        </button>
+        {more}
+      </div>
     </section>
   );
 }

@@ -5,7 +5,7 @@ import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
 import { formatDay } from "@/lib/dates";
 import { getExercise, imageUrls, loadType } from "@/lib/exercises";
-import { getSummary, getToday, nextStep } from "@/lib/store";
+import { getProfile, getSummary, getToday, nextStep } from "@/lib/store";
 import { Done } from "./done";
 import { StreakLine } from "./streak";
 import { Workout, type Item } from "./workout";
@@ -14,9 +14,10 @@ export const metadata: Metadata = { title: "Today" };
 
 export default async function TodayPage({ searchParams }: { searchParams: Promise<{ early?: string }> }) {
   const user = await requireUser();
-  const state = await getToday(user.id, (await searchParams).early === "1");
-  if (!state) redirect(await nextStep(user.id));
-  const { date, streak, open, doneToday, next, slot } = state;
+  const early = (await searchParams).early === "1";
+  const [state, profile] = await Promise.all([getToday(user.id, early), getProfile(user.id)]);
+  if (!state || !profile) redirect(await nextStep(user.id));
+  const { date, streak, open, doneToday, burnedToday, next, slot } = state;
 
   if (open) {
     const items = open.slot.day.exercises.map((e): Item => {
@@ -35,7 +36,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <p className="text-mute">{formatDay(date)}{open.slot.scheduledFor !== date && `, doing ${formatDay(open.slot.scheduledFor)}'s workout early`}</p>
         <h1 className="font-display text-5xl font-semibold leading-none">{open.slot.day.title}</h1>
         <StreakLine streak={streak} />
-        <Workout key={open.slot.scheduledFor} scheduledFor={open.slot.scheduledFor} items={items} saved={open.logs} minutes={open.slot.day.minutes} />
+        <Workout key={open.slot.scheduledFor} scheduledFor={open.slot.scheduledFor} items={items} saved={open.logs} minutes={open.slot.day.minutes} weightKg={profile.weightKg} burnedEarlier={burnedToday} />
       </Shell>
     );
   }
@@ -44,8 +45,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   return (
     <Shell user={user} tab="today">
       <p className="text-mute">{formatDay(date)}</p>
-      {doneToday ? (
-        <Done workout={doneToday} items={await getSummary(user.id, doneToday)} streak={streak} />
+      {doneToday && burnedToday ? (
+        <Done workout={doneToday} items={await getSummary(user.id, doneToday)} streak={streak} burned={burnedToday} several={state.finishedToday > 1} />
       ) : (
         <>
           <h1 className="font-display text-5xl font-semibold leading-none">{slot || !next || next.plan.startDate! <= date ? "Rest day" : "You're all set"}</h1>

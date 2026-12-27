@@ -170,10 +170,16 @@ const list = [
   {
     id: "MET_ESTIMATE",
     basis: "source",
-    title: "Calorie estimate",
-    text: "Uses standard energy costs for weight training (3.5 to 5 METs) times your body weight and session time. Real burn varies a lot from person to person.",
+    title: "Extra calories",
+    text: "Uses standard energy costs for weight training (3.5 to 5 METs), your body weight and the planned time. We leave out the 1 MET your body burns at rest anyway. Real burn varies a lot from person to person.",
     source: "2024 Adult Compendium of Physical Activities, codes 02054 and 02052",
     url: "https://pacompendium.com/conditioning-exercise",
+  },
+  {
+    id: "HOUSE_BURN_SHARE",
+    basis: "house",
+    title: "Every set counts the same",
+    text: "We split a workout's extra calories equally between its planned sets. Weight and reps don't change the figure, because we have no reliable source for that.",
   },
   { id: "NIN_AMOUNTS", title: "Daily amounts for you", text: "The guideline lists how much of each food group adults need, by sex, body weight and activity, with separate amounts after 60. We start from these, then adjust portions to your calories and protein.", page: "pp. 11, 129", ...NIN },
   { id: "NIN_GROUPS", title: "Many food groups a day", text: "Eat from at least 5 to 7 different food groups every day.", page: "p. 5", ...NIN },

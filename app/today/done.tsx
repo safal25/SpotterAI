@@ -1,31 +1,40 @@
 import { Barbell } from "@/components/barbell";
+import { BurnWhy } from "@/components/burn";
 import { RuleNote } from "@/components/why";
+import { burnText, type Burn } from "@/lib/coach/calories";
 import type { Streak } from "@/lib/coach/streak";
 import { loadType } from "@/lib/exercises";
 import type { getSummary, WorkoutRow } from "@/lib/store";
 import { setsText } from "@/lib/voice/entries";
 import { StreakLine } from "./streak";
 
-export function Done({ workout, items, streak }: { workout: WorkoutRow; items: Awaited<ReturnType<typeof getSummary>>; streak: Streak }) {
+export function Done({ workout, items, streak, burned, several }: {
+  workout: WorkoutRow; items: Awaited<ReturnType<typeof getSummary>>; streak: Streak;
+  /** The whole day's extra calories. `several` means more than one workout was finished today. */
+  burned: Burn; several: boolean;
+}) {
   const hit = ([5, 10, 30, 60, 100] as number[]).includes(streak.current);
   return (
     <>
       <h1 className="font-display text-5xl font-semibold leading-none">{hit ? `${streak.current} in a row!` : `${workout.title} done`}</h1>
       <StreakLine streak={streak} />
-      <dl className="mt-5 grid grid-cols-2 gap-3">
+      <dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-3">
         <div className="card">
           <dt className="text-mute">Time</dt>
           <dd className="font-display text-4xl font-semibold leading-none">{workout.minutes} min</dd>
         </div>
         <div className="card">
-          <dt className="text-mute">Calories, roughly</dt>
-          <dd className="font-display text-4xl font-semibold leading-none">{workout.kcalLow}–{workout.kcalHigh}</dd>
+          <dt className="text-mute">Extra calories burned today</dt>
+          <dd className="font-display text-4xl font-semibold leading-none">{burnText(burned)}</dd>
         </div>
+        {several && (
+          <div className="card col-span-2 flex flex-wrap items-baseline justify-between gap-x-3">
+            <dt className="text-mute">Extra calories, roughly, in {workout.title}</dt>
+            <dd className="font-display text-2xl font-semibold leading-none">{burnText({ low: workout.kcalLow ?? 0, high: workout.kcalHigh ?? 0 })}</dd>
+          </div>
+        )}
       </dl>
-      <details className="mt-1">
-        <summary className="flex min-h-11 w-fit items-center font-bold text-blue underline underline-offset-4">How is this estimated?</summary>
-        <ul className="card"><RuleNote id="MET_ESTIMATE" /></ul>
-      </details>
+      <BurnWhy className="mt-1" />
 
       <h2 className="mt-5 font-display text-3xl font-semibold leading-none">Next time</h2>
       <ul className="mt-3 grid gap-3">

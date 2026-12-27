@@ -44,6 +44,7 @@ After changing `db/schema.ts`: `npm run db:generate`, then `npm run db:migrate`.
 ## Decisions
 - Diet plan source: ICMR-NIN Dietary Guidelines for Indians 2024. Its copyright page bars storing the book in a product without written permission, so use figures and facts in our own words with page numbers. The PDF and its text stay out of the repo.
 - Calories: Mifflin-St Jeor times an activity level. The formula alone is only calories at rest, so never use it as the daily target.
+- Workout calories are extra ones, above rest (MET − 1), split equally between planned sets. The counter, the saved figure and the demo all use `lib/coach/calories.ts`. Workouts finished before Dec 27 keep figures that include rest.
 - Diet plans saved before calories were added have no `targets.energy`. They can be read but not changed.
 - Whey is only for people who say yes, one scoop a day, never for vegans or with a milk allergy. ICMR-NIN calls it unnecessary and ISSN calls it practical, so show both.
 - The Nutrition and Athletic Performance PDF is all rights reserved. Paraphrase, cite the page, and keep it out of the repo.
@@ -55,6 +56,6 @@ After changing `db/schema.ts`: `npm run db:generate`, then `npm run db:migrate`.
 - The ACSM PDF stays out of the repo because of its licence. Paraphrase and cite it.
 
 ## Status
-Dec 27: the diet plan has a Modern style, calories, macros and optional whey. The app is called SpotterAI, and has a profile page with password change and log out.
+Dec 27: the diet plan has a Modern style, calories, macros and optional whey. The app is called SpotterAI, and has a profile page with password change and log out. The plan, the logging screen and the Today page show extra calories burned.
 Dec 26: signup, questionnaire, workout plan, review chat, tap and voice logging, targets, streak, diet plan and demo account are built.
 Next: after-workout review, progress charts, moving missed workouts, Hindi replies.
