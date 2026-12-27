@@ -3,7 +3,7 @@ import type { NutrientId } from "./nutrients";
 /**
  * Dishes the diet plan may use, picked by hand. What a dish contains decides who can eat it,
  * so allergens and veg or non-veg are worked out from `has` and never tagged by hand.
- * Home measures are Spotter's own estimates.
+ * Home measures are SpotterAI's own estimates.
  */
 export const ALLERGENS = {
   milk: "Milk",

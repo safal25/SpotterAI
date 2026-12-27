@@ -8,7 +8,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   if (session) redirect(await nextStep(session.user.id));
   return (
     <main className="mx-auto max-w-md px-5 py-8">
-      <Link href="/" className="font-display text-3xl font-semibold leading-none">Spotter</Link>
+      <Link href="/" className="font-display text-3xl font-semibold leading-none">SpotterAI</Link>
       <div className="mt-8">{children}</div>
     </main>
   );

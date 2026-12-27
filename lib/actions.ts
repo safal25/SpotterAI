@@ -3,14 +3,14 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { db, plans, profiles, workouts } from "@/db";
+import { db, plans, profiles, user as users, workouts } from "@/db";
 import { requireUser } from "./auth";
 import { attempt, type Result } from "./attempt";
 import { addDays, isDate, today } from "./dates";
 import { createDemo } from "./demo";
 import { applyEdit, alternatives, type Edit } from "./plan/edit";
 import { validatePlan } from "./plan/validate";
-import { profileSchema } from "./profile";
+import { accountSchema, profileSchema } from "./profile";
 import { finishWorkout, getPlan, getProfile, removeSet, saveSets, UserError, type SetRow } from "./store";
 import { getExercise } from "./exercises";
 import { spokenReply } from "./voice/entries";
@@ -25,6 +25,28 @@ export async function startDemo() {
     to = "/?demo=busy";
   }
   redirect(to);
+}
+
+/** Postgres reports a duplicate this way, and Drizzle wraps it. */
+const isDuplicate = (e: unknown) => ((e as { cause?: { code?: string } })?.cause?.code ?? (e as { code?: string })?.code) === "23505";
+
+export async function saveAccount(input: unknown): Promise<Result> {
+  const user = await requireUser();
+  return attempt(async () => {
+    const { phone, ...values } = accountSchema.parse(input);
+    if (user.isDemo && values.email !== user.email) throw new UserError("Demo accounts can't change their email.");
+    try {
+      await db
+        .update(users)
+        .set({ ...values, name: `${values.firstName} ${values.lastName}`, phone: phone || null, updatedAt: new Date() })
+        .where(eq(users.id, user.id));
+    } catch (e) {
+      if (isDuplicate(e)) throw new UserError("Another account already uses this email.");
+      throw e;
+    }
+    revalidatePath("/", "layout");
+    return {};
+  });
 }
 
 export async function saveProfile(input: unknown): Promise<Result> {

@@ -12,7 +12,7 @@ import { validateDiet } from "./validate";
 export const describeEater = (p: Eater) =>
   `Age ${p.age}, ${p.heightCm} cm, ${p.weightKg} kg. Goal: ${GOALS[p.goal]}. Trains ${p.daysPerWeek} days a week. Eats: ${DIETS[p.diet]}. Food style: ${STYLES[p.style]}.`;
 
-const SYSTEM = `You are Spotter, planning a week of everyday home meals for a person in India.
+const SYSTEM = `You are SpotterAI, planning a week of everyday home meals for a person in India.
 For every key, pick exactly one id from that key's options. Keys ending in _meal are whole modern meals, and the keys after them are its sides. Portions are worked out elsewhere.
 Make each meal a combination people really eat together, such as sambar with rice or idli, or rajma and chole with roti or rice.
 Vary the week: don't pick the same dish more than twice, and never use a dish twice on one day. Don't pick the same modern meal twice, and vary the grain and protein between them. Rice, roti, milk and curd may repeat.`;

@@ -1,6 +1,6 @@
-# Spotter
+# SpotterAI
 
-A gym coach you can talk to. Spotter builds a weekly workout plan and a diet plan from published guidelines, logs your sets when you say them in Hindi, English or both, and tells you what to lift next time.
+A gym coach you can talk to. SpotterAI builds a weekly workout plan and a diet plan from published guidelines, logs your sets when you say them in Hindi, English or both, and tells you what to lift next time.
 
 Built for the Hit the Gym track of the Sarvam Year-End Hackathon 2026.
 
@@ -73,4 +73,4 @@ npm run eval:diet    # real Sarvam calls: 11 people and 13 requests to the diet 
 - [2024 Adult Compendium of Physical Activities](https://pacompendium.com), for calorie estimates
 - [free-exercise-db](https://github.com/yuhonas/free-exercise-db), for exercise steps. Photos load from that project and may have their own licence.
 
-Spotter is for healthy adults and doesn't give medical advice.
+SpotterAI is for healthy adults and doesn't give medical advice.

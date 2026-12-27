@@ -7,7 +7,7 @@ const mukta = Mukta({ variable: "--font-mukta", subsets: ["latin", "devanagari"]
 const teko = Teko({ variable: "--font-teko", subsets: ["latin", "devanagari"], weight: ["500", "600"] });
 
 export const metadata: Metadata = {
-  title: { default: "Spotter", template: "%s | Spotter" },
+  title: { default: "SpotterAI", template: "%s | SpotterAI" },
   description: "A gym coach that plans your week, logs your sets by voice, and sets your next targets.",
 };
 export const viewport: Viewport = { themeColor: "#e8ebee", width: "device-width", initialScale: 1 };

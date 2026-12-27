@@ -47,7 +47,7 @@ export const profileSchema = z.object({
   age: z.coerce
     .number("Enter your age")
     .int("Enter your age in whole years")
-    .min(18, "Spotter is for adults 18 and over, because its training source only covers adults")
+    .min(18, "SpotterAI is for adults 18 and over, because its training source only covers adults")
     .max(100, "Check your age"),
   heightCm: z.coerce.number("Enter your height").min(120, "Enter your height in cm").max(230, "Enter your height in cm"),
   weightKg: z.coerce.number("Enter your weight").min(30, "Enter your weight in kg").max(250, "Enter your weight in kg"),
@@ -67,6 +67,18 @@ export const profileSchema = z.object({
 
 export type Profile = z.infer<typeof profileSchema>;
 
+const nameField = (which: string) => z.string().trim().min(1, `Enter your ${which} name`).max(60, "Use 60 characters or fewer");
+/** The details people can change after signing up. An empty phone means none. */
+export const accountSchema = z.object({
+  firstName: nameField("first"),
+  lastName: nameField("last"),
+  email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email")),
+  phone: z.string().trim().refine((p) => !p || /^\+?[\d\s-]{8,16}$/.test(p), "Enter a valid number, or leave it empty"),
+});
+export type Account = z.infer<typeof accountSchema>;
+
+export const PASSWORD_HINT = "At least 8 characters, with a letter, a number and a special character.";
+export const SAME_PASSWORD = "Choose a password you aren't using now";
 export const passwordProblem = (p: string): string | null => {
   if (p.length < 8) return "Use at least 8 characters";
   if (p.length > 128) return "Use 128 characters or fewer";

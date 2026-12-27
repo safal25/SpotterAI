@@ -10,7 +10,7 @@ export function SignOut() {
     <button
       type="button"
       disabled={busy}
-      className="min-h-12 cursor-pointer px-1 text-mute underline underline-offset-4 disabled:opacity-50"
+      className="btn mt-3 w-full border border-line bg-card"
       onClick={async () => {
         setBusy(true);
         await authClient.signOut().catch(() => null);
@@ -18,7 +18,7 @@ export function SignOut() {
         router.refresh();
       }}
     >
-      Log out
+      {busy ? "Logging out…" : "Log out"}
     </button>
   );
 }

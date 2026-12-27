@@ -74,7 +74,7 @@ export function Week({ plan, editable }: { plan: WorkoutPlan; editable: boolean 
         </details>
         <p className="mt-2 text-mute">
           On rest days, walk briskly for about {plan.restWalkMin} minutes.
-          {plan.pickedBy === "rules" ? " The coach model wasn't available, so Spotter's rules picked these exercises." : ""}
+          {plan.pickedBy === "rules" ? " The coach model wasn't available, so SpotterAI's rules picked these exercises." : ""}
         </p>
       </section>
     </>

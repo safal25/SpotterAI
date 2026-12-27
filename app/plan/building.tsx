@@ -11,7 +11,7 @@ export function Building({ days }: { days: number }) {
     const res = await fetch("/api/plan", { method: "POST" }).catch(() => null);
     if (res?.ok) return router.refresh();
     const body = (await res?.json().catch(() => null)) as { error?: string } | null;
-    setError(body?.error ?? "We couldn't reach Spotter. Check your connection and try again.");
+    setError(body?.error ?? "We couldn't reach SpotterAI. Check your connection and try again.");
   }, [router]);
 
   useEffect(() => {

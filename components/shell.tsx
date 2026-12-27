@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { SignOut } from "./sign-out";
 
-type Props = { user: { firstName: string; isDemo?: boolean | null }; tab: "today" | "plan" | "diet"; children: React.ReactNode };
+type Props = { user: { firstName: string; isDemo?: boolean | null }; tab: "today" | "plan" | "diet" | "profile"; children: React.ReactNode };
 
 export function Shell({ user, tab, children }: Props) {
   const item = (to: string, label: string, on: boolean) => (
@@ -16,6 +15,17 @@ export function Shell({ user, tab, children }: Props) {
   return (
     <div className="mx-auto max-w-xl px-4">
       <header className="pt-3">
+        <div className="flex items-center justify-between">
+          <Link href="/today" className="flex min-h-12 items-center font-display text-3xl font-semibold leading-none">SpotterAI</Link>
+          <Link
+            href="/profile"
+            aria-label="Profile"
+            aria-current={tab === "profile" ? "page" : undefined}
+            className={`flex size-12 items-center justify-center rounded-full border-2 bg-card font-display text-2xl leading-none ${tab === "profile" ? "border-red" : "border-ink"}`}
+          >
+            <span aria-hidden className="pt-1">{[...user.firstName][0]?.toUpperCase()}</span>
+          </Link>
+        </div>
         <nav aria-label="Main" className="-mx-3 flex">
           {item("/today", "Today", tab === "today")}
           {item("/plan", "Workout Plan", tab === "plan")}
@@ -28,7 +38,6 @@ export function Shell({ user, tab, children }: Props) {
         </p>
       )}
       <main className="py-5">{children}</main>
-      <footer className="border-t border-line py-3"><SignOut /></footer>
     </div>
   );
 }

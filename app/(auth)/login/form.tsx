@@ -18,7 +18,7 @@ export function LoginForm() {
       .catch(() => null);
     if (res && !res.error) return router.push("/");
     setBusy(false);
-    if (!res || !res.error?.status) setError("We couldn't reach Spotter. Check your connection and try again.");
+    if (!res || !res.error?.status) setError("We couldn't reach SpotterAI. Check your connection and try again.");
     else if (res.error.status === 429) setError("Too many tries. Wait a minute, then try again.");
     else setError("That username and password don't match.");
   }

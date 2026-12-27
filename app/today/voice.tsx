@@ -92,7 +92,7 @@ export function Voice({ scheduledFor, items, onSaved }: {
     } catch (e) {
       setStage("idle");
       setError(e instanceof DOMException && e.name === "NotAllowedError"
-        ? "Spotter needs the microphone. Allow it in your browser settings, or type your sets instead."
+        ? "SpotterAI needs the microphone. Allow it in your browser settings, or type your sets instead."
         : "We couldn't find a microphone. You can type your sets instead.");
       return;
     }

@@ -1,5 +1,5 @@
 /**
- * The only facts Spotter is allowed to cite.
+ * The only facts SpotterAI is allowed to cite.
  * "source" rules paraphrase a published source and carry a page or link.
  * "house" rules are our own choices, and the app labels them that way.
  */

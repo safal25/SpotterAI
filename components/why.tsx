@@ -12,7 +12,7 @@ export function RuleNote({ id }: { id: RuleId }) {
             {[r.source, r.page].filter(Boolean).join(", ")}
           </a>
         ) : (
-          "Spotter's own rule"
+          "SpotterAI's own rule"
         )}
       </p>
     </li>

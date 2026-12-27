@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
-import { passwordProblem } from "./profile";
+import { passwordProblem, SAME_PASSWORD } from "./profile";
 
 const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
 const baseURL = process.env.BETTER_AUTH_URL || (vercelHost ? `https://${vercelHost}` : "http://localhost:3000");
@@ -27,9 +27,16 @@ export const auth = betterAuth({
       isDemo: { type: "boolean", required: false, input: false, defaultValue: false },
     },
   },
+  // Details are changed through saveAccount, which checks them first.
+  disabledPaths: ["/update-user"],
   session: { expiresIn: 60 * 60 * 24 * 30 },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/change-password") {
+        const { currentPassword, newPassword } = ctx.body ?? {};
+        const problem = passwordProblem(String(newPassword ?? "")) ?? (newPassword === currentPassword ? SAME_PASSWORD : null);
+        if (problem) throw new APIError("BAD_REQUEST", { message: problem });
+      }
       if (ctx.path !== "/sign-up/email") return;
       const problem = passwordProblem(String(ctx.body?.password ?? ""));
       if (problem) throw new APIError("BAD_REQUEST", { message: problem });

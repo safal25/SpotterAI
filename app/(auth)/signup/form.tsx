@@ -1,8 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { TextField } from "@/components/text-field";
 import { authClient } from "@/lib/auth-client";
-import { passwordProblem } from "@/lib/profile";
+import { accountSchema, PASSWORD_HINT, passwordProblem } from "@/lib/profile";
 
 const usernameProblem = (u: string) =>
   u.length < 3 ? "Use at least 3 characters" : /^[a-zA-Z0-9_.]+$/.test(u) ? null : "Use only letters, numbers, dots and underscores";
@@ -22,7 +23,9 @@ export function SignupForm() {
     const pass = passwordProblem(password);
     if (name) found.username = name;
     if (pass) found.password = pass;
-    if (get("phone") && !/^\+?[\d\s-]{8,16}$/.test(get("phone"))) found.phone = "Enter a valid number, or leave it empty";
+    if (password !== String(form.get("confirmPassword") ?? "")) found.confirmPassword = "The passwords don't match";
+    const phone = accountSchema.shape.phone.safeParse(get("phone"));
+    if (!phone.success) found.phone = phone.error.issues[0].message;
     setErrors(found);
     if (Object.keys(found).length) return;
 
@@ -43,26 +46,11 @@ export function SignupForm() {
     const code = res?.error?.code ?? "";
     if (code.startsWith("USERNAME_IS_ALREADY")) setErrors({ username: "That username is taken. Try another." });
     else if (code.startsWith("USER_ALREADY_EXISTS")) setErrors({ email: "This email already has an account. Log in instead." });
-    else setErrors({ form: res?.error?.message ?? "We couldn't reach Spotter. Check your connection and try again." });
+    else setErrors({ form: res?.error?.message ?? "We couldn't reach SpotterAI. Check your connection and try again." });
   }
 
   const input = (name: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement>, hint?: string) => (
-    <div className="grid gap-1">
-      <label htmlFor={name} className="font-bold">{label}</label>
-      <input
-        id={name}
-        name={name}
-        className="field"
-        aria-invalid={Boolean(errors[name])}
-        aria-describedby={errors[name] || hint ? `${name}-note` : undefined}
-        {...props}
-      />
-      {errors[name] ? (
-        <p id={`${name}-note`} role="alert" className="text-red">{errors[name]}</p>
-      ) : (
-        hint && <p id={`${name}-note`} className="text-sm text-mute">{hint}</p>
-      )}
-    </div>
+    <TextField name={name} label={label} error={errors[name]} hint={hint} {...props} />
   );
 
   return (
@@ -74,7 +62,8 @@ export function SignupForm() {
       {input("email", "Email", { type: "email", required: true, autoComplete: "email" })}
       {input("phone", "Phone (optional)", { type: "tel", autoComplete: "tel" })}
       {input("username", "Username", { required: true, autoComplete: "username", autoCapitalize: "none", maxLength: 30 })}
-      {input("password", "Password", { type: "password", required: true, autoComplete: "new-password" }, "At least 8 characters, with a letter, a number and a special character.")}
+      {input("password", "Password", { type: "password", required: true, autoComplete: "new-password" }, PASSWORD_HINT)}
+      {input("confirmPassword", "Confirm password", { type: "password", required: true, autoComplete: "new-password" })}
       {errors.form && <p role="alert" className="text-red">{errors.form}</p>}
       <button disabled={busy} className="btn bg-ink text-white hover:bg-black">{busy ? "Creating your account…" : "Sign up"}</button>
     </form>

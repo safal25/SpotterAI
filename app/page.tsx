@@ -12,7 +12,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
   const { demo } = await searchParams;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-between gap-10 px-5 py-8">
-      <p className="font-display text-3xl font-semibold leading-none">Spotter</p>
+      <p className="font-display text-3xl font-semibold leading-none">SpotterAI</p>
       <div>
         <h1 className="font-display text-6xl font-semibold leading-[0.9] text-balance sm:text-7xl">
           Say your sets. Know your next weight.

@@ -37,7 +37,7 @@ const describeDiet = (plan: DietPlan) =>
     .map((d) => `${WEEKDAYS[d.weekday]} (${figures(dayMacros(d, plan))})\n${MEALS.map((m) => `  ${m.title}${namedMeal(d.items, m.id) ? `, ${namedMeal(d.items, m.id)!.name}` : ""} (${figures(mealMacros(d, m.id, oilOf(d, plan)))}): ${d.items.filter((i) => DIET_SLOTS[i.slot].meal === m.id).map((i) => { const f = getFood(i.foodId)!; return `${i.slot} = ${f.name} (${amountOf(f, i.grams).home})`; }).join("; ")}`).join("\n")}`)
     .join("\n");
 
-const system = (plan: DietPlan, who: Eater, done: string[], said: string) => `You are Spotter, a careful food coach in India, reviewing a weekly diet plan with the person it's for.
+const system = (plan: DietPlan, who: Eater, done: string[], said: string) => `You are SpotterAI, a careful food coach in India, reviewing a weekly diet plan with the person it's for.
 Use the tools to make the changes they ask for. Only say a change was made if a tool returned ok. If they don't name a dish, choose one yourself from list_dishes.
 "Never give me X" or "I don't like X" means avoid_food for the whole week. A change to one meal means swap_dish.
 If a tool returns an error, explain it simply and offer what is possible.
@@ -60,7 +60,7 @@ Average day: ${figures(weekMacros(plan))}. Every day has 400 g vegetables and at
 ${plan.targets.energy ? `Target: ${plan.targets.energy.kcal} kcal and ${plan.targets.energy.protein} g protein. ${whyKcal(plan.targets.energy)}` : ""}
 
 RULES
-${FOOD_RULES.map((r) => `- ${r.title}: ${r.text} (${r.source ? [r.source, r.page].filter(Boolean).join(", ") : "Spotter's own rule"})`).join("\n")}`;
+${FOOD_RULES.map((r) => `- ${r.title}: ${r.text} (${r.source ? [r.source, r.page].filter(Boolean).join(", ") : "SpotterAI's own rule"})`).join("\n")}`;
 
 /** The model sometimes says "lunch_protein" or a dish id, which mean nothing on screen. */
 export const withoutIds = (reply: string) =>

@@ -28,7 +28,7 @@ export function DietQuestions({ saved }: { saved: StartingAnswers }) {
     const res = await fetch("/api/diet", { method: "POST" }).catch(() => null);
     if (res?.ok) return router.push("/diet");
     const body = (await res?.json().catch(() => null)) as { error?: string } | null;
-    setError(body?.error ?? "We couldn't reach Spotter. Check your connection and try again.");
+    setError(body?.error ?? "We couldn't reach SpotterAI. Check your connection and try again.");
     setStage("stuck");
   }
 

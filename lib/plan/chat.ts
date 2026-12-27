@@ -42,7 +42,7 @@ const describePlan = (plan: WorkoutPlan) =>
     )
     .join("\n");
 
-const system = (plan: WorkoutPlan, profile: Profile) => `You are Spotter, a careful gym coach in India, reviewing a draft weekly plan with the person it's for.
+const system = (plan: WorkoutPlan, profile: Profile) => `You are SpotterAI, a careful gym coach in India, reviewing a draft weekly plan with the person it's for.
 Use the tools to make the changes they ask for. Only say a change was made if a tool returned ok.
 If a weekday doesn't work for them and they name no other, move it to the nearest weekday with no training and say which one.
 If a tool returns an error, explain it simply and offer what is possible.
@@ -59,7 +59,7 @@ ${describePlan(plan)}
 Weekly sets: ${Object.entries(weeklySets(plan)).map(([m, n]) => `${m} ${n}`).join(", ")}
 
 RULES
-${TRAINING_RULES.map((r) => `- ${r.title}: ${r.text} (${r.source ? [r.source, r.page].filter(Boolean).join(", ") : "Spotter's own rule"})`).join("\n")}`;
+${TRAINING_RULES.map((r) => `- ${r.title}: ${r.text} (${r.source ? [r.source, r.page].filter(Boolean).join(", ") : "SpotterAI's own rule"})`).join("\n")}`;
 
 const toEdit = (name: string, a: Record<string, unknown>): Edit | null => {
   const day = String(a.dayId ?? "");

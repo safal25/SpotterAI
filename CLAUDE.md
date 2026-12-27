@@ -1,4 +1,4 @@
-# Spotter
+# SpotterAI
 
 A gym coach app for Sarvam AI's Year-End Hackathon (Hit the Gym track). Solo builder.
 
@@ -48,11 +48,13 @@ After changing `db/schema.ts`: `npm run db:generate`, then `npm run db:migrate`.
 - Whey is only for people who say yes, one scoop a day, never for vegans or with a milk allergy. ICMR-NIN calls it unnecessary and ISSN calls it practical, so show both.
 - The Nutrition and Athletic Performance PDF is all rights reserved. Paraphrase, cite the page, and keep it out of the repo.
 - Diet plans are never made for people who are pregnant, breastfeeding, diabetic, or have kidney disease or a doctor's diet. That answer is not saved.
+- People change their details only through `saveAccount`. Better Auth's own `/update-user` is off because it would skip our checks.
+- No email service, so there is no email confirmation and no forgotten-password reset. Demo accounts can't change their email or password.
 - Voice: hold to talk, confirm the sets, hear a short reply. No live calls.
 - No web search while the app runs.
 - The ACSM PDF stays out of the repo because of its licence. Paraphrase and cite it.
 
 ## Status
-Dec 27: the diet plan has a Modern style, calories, macros and optional whey.
+Dec 27: the diet plan has a Modern style, calories, macros and optional whey. The app is called SpotterAI, and has a profile page with password change and log out.
 Dec 26: signup, questionnaire, workout plan, review chat, tap and voice logging, targets, streak, diet plan and demo account are built.
 Next: after-workout review, progress charts, moving missed workouts, Hindi replies.

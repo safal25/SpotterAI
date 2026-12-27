@@ -131,7 +131,7 @@ export function DietWeek({ plan, who, editable }: { plan: DietPlan; who: Eater; 
       </div>
       <p className="mt-4 text-mute">
         Drink about 2 litres of water a day, and keep salt to 5 g. Home measures are estimates. This is general advice for healthy adults, not medical advice.
-        {plan.pickedBy === "rules" ? " The coach model wasn't available, so Spotter's rules picked these dishes." : ""}
+        {plan.pickedBy === "rules" ? " The coach model wasn't available, so SpotterAI's rules picked these dishes." : ""}
       </p>
     </>
   );
