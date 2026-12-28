@@ -3,6 +3,7 @@ import {
   boolean, date, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import type { RuleId } from "@/data/rules";
+import type { TodayChanges } from "@/lib/coach/adjust";
 import type { DietPlan, DietPrefs } from "@/lib/diet/types";
 import type { WorkoutPlan } from "@/lib/plan/types";
 import type { Diet, Equipment, Experience, Goal, Profile } from "@/lib/profile";
@@ -164,6 +165,8 @@ export const workouts = pgTable(
     minutes: integer("minutes"),
     kcalLow: integer("kcal_low"),
     kcalHigh: integer("kcal_high"),
+    /** Sets and exercises changed for this workout only. Empty if it follows the plan. */
+    todayChanges: jsonb("today_changes").$type<TodayChanges>(),
   },
   (t) => [uniqueIndex("one_workout_per_slot").on(t.userId, t.scheduledFor)],
 );

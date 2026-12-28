@@ -15,6 +15,13 @@
       "when": 1798305065322,
       "tag": "0001_diet_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798455868034,
+      "tag": "0002_today_changes",
+      "breakpoints": true
     }
   ]
 }

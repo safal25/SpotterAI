@@ -8,8 +8,8 @@ import type { getSummary, WorkoutRow } from "@/lib/store";
 import { setsText } from "@/lib/voice/entries";
 import { StreakLine } from "./streak";
 
-export function Done({ workout, items, streak, burned, several }: {
-  workout: WorkoutRow; items: Awaited<ReturnType<typeof getSummary>>; streak: Streak;
+export function Done({ workout, items, removed, streak, burned, several }: Awaited<ReturnType<typeof getSummary>> & {
+  workout: WorkoutRow; streak: Streak;
   /** The whole day's extra calories. `several` means more than one workout was finished today. */
   burned: Burn; several: boolean;
 }) {
@@ -65,6 +65,7 @@ export function Done({ workout, items, streak, burned, several }: {
           </li>
         ))}
       </ul>
+      {removed.length > 0 && <p className="mt-3 text-mute">Removed today: {removed.join(", ")}. {removed.length === 1 ? "It's" : "They're"} still in your plan for next time.</p>}
     </>
   );
 }

@@ -1,6 +1,7 @@
 import type { RuleId } from "@/data/rules";
 import type { Goal, Profile } from "@/lib/profile";
 import { candidatesFor, SUBSTITUTES } from "./candidates";
+import { dayMinutes } from "./minutes";
 import { SLOTS, type SlotId } from "./types";
 
 export type SkeletonSlot = {
@@ -59,13 +60,6 @@ const REST: Record<Goal, { compound: number; isolation: number }> = {
   fat_loss: { compound: 90, isolation: 60 },
   transformation: { compound: 105, isolation: 75 },
 };
-
-export const WARMUP_MIN = 5;
-const SET_SEC = 40;
-const SETUP_SEC = 60;
-export const exerciseSeconds = (sets: number, restSec: number) => sets * (SET_SEC + restSec) + SETUP_SEC;
-export const dayMinutes = (items: { sets: number; restSec: number }[]) =>
-  WARMUP_MIN + Math.round(items.reduce((s, x) => s + exerciseSeconds(x.sets, x.restSec), 0) / 60);
 
 const roundUp5 = (n: number) => Math.ceil(n / 5) * 5;
 

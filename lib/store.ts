@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db, planMessages, plans, profiles, setLogs, targets, workouts } from "@/db";
 import { isLowerBody } from "./plan/candidates";
 import type { PlanDay } from "./plan/types";
+import { adjustDay, applyChange, NO_CHANGES, type TodayChange, type TodayChanges } from "./coach/adjust";
 import { addBurn, burnedBySets, dayBurn, sessionMinutes, setsIn, shown, type Burn } from "./coach/calories";
 import { nextTarget, type LoggedSet } from "./coach/progression";
 import { computeStreak, nextScheduled, scheduledDates, type PlanPeriod, type Streak } from "./coach/streak";
@@ -68,7 +69,7 @@ export type Today = {
   next: Slot | null;
   restWalkMin: number;
   /** What the screen shows: today's workout, or the next one if started early */
-  open: { slot: Slot; workout: WorkoutRow | null; logs: SetRow[]; last: Record<string, SetRow[]>; targets: Record<string, TargetRow> } | null;
+  open: { slot: Slot; workout: WorkoutRow | null; logs: SetRow[]; changes: TodayChanges; last: Record<string, SetRow[]>; targets: Record<string, TargetRow> } | null;
   doneToday: WorkoutRow | null;
   /** Extra calories from every workout finished today, or null if there are none */
   burnedToday: Burn | null;
@@ -118,13 +119,16 @@ async function openSlot(userId: string, slot: Slot, history: WorkoutRow[]) {
     slot,
     workout,
     logs,
+    changes: workout?.todayChanges ?? NO_CHANGES,
     last: Object.fromEntries(ids.map((id) => [id, sessions.get(id)?.[0] ?? []])),
     targets: Object.fromEntries(goals.map((t) => [t.exerciseId, t])),
   };
 }
 
-export const logsOf = (workoutId: string): Promise<SetRow[]> =>
-  db
+type Db = Pick<typeof db, "select" | "insert" | "update" | "delete">;
+
+export const logsOf = (workoutId: string, on: Db = db): Promise<SetRow[]> =>
+  on
     .select({ exerciseId: setLogs.exerciseId, setNo: setLogs.setNo, reps: setLogs.reps, weightKg: setLogs.weightKg })
     .from(setLogs)
     .where(eq(setLogs.workoutId, workoutId))
@@ -182,33 +186,61 @@ async function ensureWorkout(userId: string, slot: Slot): Promise<WorkoutRow> {
 
 export type NewSet = { exerciseId: string; setNo?: number; reps: number; weightKg: number | null };
 
+/** What's logged and changed so far in an open workout. */
+export type Progress = { logs: SetRow[]; changes: TodayChanges };
+
+/** Runs one change to an open workout at a time: all of it is saved, or none. */
+async function inWorkout(userId: string, slot: Slot, run: (tx: Db, workout: WorkoutRow) => Promise<void>): Promise<Progress> {
+  const { id } = await ensureWorkout(userId, slot);
+  return db.transaction(async (tx) => {
+    const [workout] = await tx.select().from(workouts).where(eq(workouts.id, id)).for("update");
+    if (workout.status === "done") throw new UserError("You've already finished this workout.");
+    await run(tx, workout);
+    const [{ changes }] = await tx.select({ changes: workouts.todayChanges }).from(workouts).where(eq(workouts.id, id));
+    return { logs: await logsOf(id, tx), changes: changes ?? NO_CHANGES };
+  });
+}
+
 /** Saves sets. Without a set number, a set goes after the ones already logged. */
-export async function saveSets(userId: string, scheduledFor: string, sets: NewSet[], via: "tap" | "voice"): Promise<SetRow[]> {
+export async function saveSets(userId: string, scheduledFor: string, sets: NewSet[], via: "tap" | "voice"): Promise<Progress> {
   const slot = await loggableSlot(userId, scheduledFor);
   const allowed = new Set(slot.day.exercises.map((e) => e.exerciseId));
   if (sets.some((s) => !allowed.has(s.exerciseId))) throw new UserError("That exercise isn't in this workout.");
-  const workout = await ensureWorkout(userId, slot);
-  const existing = await logsOf(workout.id);
-  const nextNo = new Map<string, number>();
-  for (const l of existing) nextNo.set(l.exerciseId, Math.max(nextNo.get(l.exerciseId) ?? 0, l.setNo));
-  for (const s of sets) {
-    const setNo = s.setNo ?? (nextNo.get(s.exerciseId) ?? 0) + 1;
-    nextNo.set(s.exerciseId, Math.max(nextNo.get(s.exerciseId) ?? 0, setNo));
-    const values = { reps: s.reps, weightKg: s.weightKg || null, via };
-    await db
-      .insert(setLogs)
-      .values({ workoutId: workout.id, exerciseId: s.exerciseId, setNo, ...values })
-      .onConflictDoUpdate({ target: [setLogs.workoutId, setLogs.exerciseId, setLogs.setNo], set: values });
-  }
-  return logsOf(workout.id);
+  return inWorkout(userId, slot, async (tx, workout) => {
+    const nextNo = new Map<string, number>();
+    for (const l of await logsOf(workout.id, tx)) nextNo.set(l.exerciseId, Math.max(nextNo.get(l.exerciseId) ?? 0, l.setNo));
+    for (const s of sets) {
+      const setNo = s.setNo ?? (nextNo.get(s.exerciseId) ?? 0) + 1;
+      nextNo.set(s.exerciseId, Math.max(nextNo.get(s.exerciseId) ?? 0, setNo));
+      const values = { reps: s.reps, weightKg: s.weightKg || null, via };
+      await tx
+        .insert(setLogs)
+        .values({ workoutId: workout.id, exerciseId: s.exerciseId, setNo, ...values })
+        .onConflictDoUpdate({ target: [setLogs.workoutId, setLogs.exerciseId, setLogs.setNo], set: values });
+    }
+    // Logging a removed exercise brings it back.
+    const changes = workout.todayChanges;
+    if (changes?.removed.some((id) => nextNo.has(id)))
+      await tx.update(workouts).set({ todayChanges: { ...changes, removed: changes.removed.filter((id) => !nextNo.has(id)) } }).where(eq(workouts.id, workout.id));
+  });
 }
 
-export async function removeSet(userId: string, scheduledFor: string, exerciseId: string, setNo: number): Promise<SetRow[]> {
-  const workout = await ensureWorkout(userId, await loggableSlot(userId, scheduledFor));
-  await db
-    .delete(setLogs)
-    .where(and(eq(setLogs.workoutId, workout.id), eq(setLogs.exerciseId, exerciseId), eq(setLogs.setNo, setNo)));
-  return logsOf(workout.id);
+/** Undoes one set, or every set of the exercise if no number is given. */
+export const removeSets = async (userId: string, scheduledFor: string, exerciseId: string, setNo?: number): Promise<Progress> =>
+  inWorkout(userId, await loggableSlot(userId, scheduledFor), async (tx, workout) => {
+    await tx
+      .delete(setLogs)
+      .where(and(eq(setLogs.workoutId, workout.id), eq(setLogs.exerciseId, exerciseId), setNo === undefined ? undefined : eq(setLogs.setNo, setNo)));
+  });
+
+/** Changes this workout only. The plan stays as it is. */
+export async function changeWorkout(userId: string, scheduledFor: string, change: TodayChange): Promise<Progress> {
+  const slot = await loggableSlot(userId, scheduledFor);
+  return inWorkout(userId, slot, async (tx, workout) => {
+    const done = applyChange(slot.day.exercises, await logsOf(workout.id, tx), workout.todayChanges ?? NO_CHANGES, change);
+    if (!done.ok) throw new UserError(done.error);
+    await tx.update(workouts).set({ todayChanges: done.changes }).where(eq(workouts.id, workout.id));
+  });
 }
 
 const plain = (sets: SetRow[]): LoggedSet[] => sets.map(({ reps, weightKg }) => ({ reps, weightKg }));
@@ -221,7 +253,7 @@ export async function finishWorkout(userId: string, scheduledFor: string): Promi
   if (!logs.length) throw new UserError("Log at least one set before you finish.");
   const before = await recentSessions(userId, slot.day.exercises.map((e) => e.exerciseId), 1);
   const finishedAt = new Date();
-  const minutes = sessionMinutes(workout.startedAt, finishedAt, slot.day.minutes);
+  const minutes = sessionMinutes(workout.startedAt, finishedAt, adjustDay(slot.day.exercises, workout.todayChanges).minutes);
   // The same sum as the counter on screen, so the number doesn't jump at the end.
   const burn = shown(burnedBySets(dayBurn(profile!.weightKg, slot.day.minutes), setsIn(slot.day.exercises), logs.length));
 
@@ -229,7 +261,7 @@ export async function finishWorkout(userId: string, scheduledFor: string): Promi
     const target = nextTarget({
       repLow: ex.repLow,
       repHigh: ex.repHigh,
-      plannedSets: ex.sets,
+      plannedSets: ex.sets, // The plan's, so doing fewer sets today can't raise the target.
       unit: ex.unit,
       lowerBody: isLowerBody(ex.slot),
       sets: plain(logs.filter((l) => l.exerciseId === ex.exerciseId)),
@@ -280,7 +312,11 @@ export async function getSummary(userId: string, workout: WorkoutRow) {
   const goals = ids.length
     ? await db.select().from(targets).where(and(eq(targets.userId, userId), inArray(targets.exerciseId, ids)))
     : [];
-  return (day?.exercises ?? [])
-    .filter((e) => ids.includes(e.exerciseId))
-    .map((e) => ({ exercise: e, sets: logs.filter((l) => l.exerciseId === e.exerciseId), target: goals.find((t) => t.exerciseId === e.exerciseId) ?? null }));
+  const planned = day?.exercises ?? [];
+  return {
+    items: planned
+      .filter((e) => ids.includes(e.exerciseId))
+      .map((e) => ({ exercise: e, sets: logs.filter((l) => l.exerciseId === e.exerciseId), target: goals.find((t) => t.exerciseId === e.exerciseId) ?? null })),
+    removed: adjustDay(planned, workout.todayChanges).removed.map((e) => e.name),
+  };
 }

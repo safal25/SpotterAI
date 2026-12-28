@@ -6,7 +6,8 @@ import { AREAS, EQUIPMENT, EXPERIENCE, GOALS, HOURS, type Area, type Equipment, 
 import { candidatesFor } from "@/lib/plan/candidates";
 import { planFromRules } from "@/lib/plan/assemble";
 import { reasonFor } from "@/lib/plan/reasons";
-import { dayMinutes, walkingTargets } from "@/lib/plan/skeleton";
+import { dayMinutes } from "@/lib/plan/minutes";
+import { walkingTargets } from "@/lib/plan/skeleton";
 import { SLOTS, type SlotId } from "@/lib/plan/types";
 import { validatePlan, weeklySets } from "@/lib/plan/validate";
 import { profile } from "./fixtures";
@@ -32,26 +33,26 @@ describe("exercise pools", () => {
 });
 
 describe("plans built by rules alone", () => {
-  it("are valid for every mix of goal, equipment, experience, days, length and sore area", () => {
+  // One test per goal, because all of them together can pass the time limit on a busy machine.
+  it.each(keys(GOALS) as Goal[])("are valid for %s with every mix of equipment, experience, days, length and sore area", (goal) => {
     const sore: (Area | null)[] = [null, ...(keys(AREAS) as Area[])];
     let checked = 0;
-    for (const goal of keys(GOALS) as Goal[])
-      for (const equipment of keys(EQUIPMENT) as Equipment[])
-        for (const experience of keys(EXPERIENCE) as Experience[])
-          for (const daysPerWeek of [2, 3, 4, 5, 6])
-            for (const hoursPerDay of HOURS)
-              for (const area of sore) {
-                const p = profile({
-                  goal, equipment, experience, daysPerWeek, hoursPerDay,
-                  injuries: area ? [{ area, status: "sore" }] : [],
-                });
-                const plan = planFromRules(p, 0);
-                const label = JSON.stringify({ goal, equipment, experience, daysPerWeek, hoursPerDay, area });
-                expect(validatePlan(plan, p), label).toEqual([]);
-                expect(plan.days).toHaveLength(daysPerWeek);
-                checked += 1;
-              }
-    expect(checked).toBe(3 * 4 * 2 * 5 * 5 * 9);
+    for (const equipment of keys(EQUIPMENT) as Equipment[])
+      for (const experience of keys(EXPERIENCE) as Experience[])
+        for (const daysPerWeek of [2, 3, 4, 5, 6])
+          for (const hoursPerDay of HOURS)
+            for (const area of sore) {
+              const p = profile({
+                goal, equipment, experience, daysPerWeek, hoursPerDay,
+                injuries: area ? [{ area, status: "sore" }] : [],
+              });
+              const plan = planFromRules(p, 0);
+              const label = JSON.stringify({ goal, equipment, experience, daysPerWeek, hoursPerDay, area });
+              expect(validatePlan(plan, p), label).toEqual([]);
+              expect(plan.days).toHaveLength(daysPerWeek);
+              checked += 1;
+            }
+    expect(checked).toBe(4 * 2 * 5 * 5 * 9);
   });
   it("cite only known rules, and at least one published source per exercise", () => {
     for (const ex of planFromRules(profile(), 0).days.flatMap((d) => d.exercises)) {

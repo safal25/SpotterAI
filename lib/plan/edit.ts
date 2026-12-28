@@ -2,7 +2,7 @@ import { WEEKDAYS } from "@/lib/dates";
 import type { Profile } from "@/lib/profile";
 import { toPlanned } from "./assemble";
 import { candidatesFor } from "./candidates";
-import { dayMinutes } from "./skeleton";
+import { dayMinutes } from "./minutes";
 import { SLOTS, type PlanDay, type PlannedExercise, type WorkoutPlan } from "./types";
 import { validatePlan } from "./validate";
 

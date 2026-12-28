@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Working } from "@/components/working";
 import { saveVoice } from "@/lib/actions";
+import type { TodayChanges } from "@/lib/coach/adjust";
 import { setsText, type VoiceEntry } from "@/lib/voice/entries";
 import { LISTENING, READING } from "@/lib/voice/progress";
 
@@ -17,7 +18,7 @@ const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfA
 export function Voice({ scheduledFor, items, onSaved, top, more }: {
   /** Shown above and beside the controls in the bar, which stays in view */
   top?: React.ReactNode; more?: React.ReactNode;
-  scheduledFor: string; items: { exerciseId: string; name: string; unit: "reps" | "sec" }[]; onSaved: (logs: Log[]) => void;
+  scheduledFor: string; items: { exerciseId: string; name: string; unit: "reps" | "sec" }[]; onSaved: (progress: { logs: Log[]; changes: TodayChanges }) => void;
 }) {
   const [stage, setStage] = useState<Stage>("idle");
   const [heard, setHeard] = useState<Heard | null>(null);
@@ -136,7 +137,7 @@ export function Voice({ scheduledFor, items, onSaved, top, more }: {
       setError(res ? res.error : "That didn't save. Check your connection and try again.");
       return setStage("review");
     }
-    onSaved(res.logs);
+    onSaved(res);
     setSaid(res.reply);
     setHeard(null);
     setTyping(false);

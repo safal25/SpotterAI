@@ -42,7 +42,7 @@ export function Week({ plan, editable, weightKg }: { plan: WorkoutPlan; editable
                         <summary className="flex min-h-11 w-fit items-center font-bold text-blue underline underline-offset-4">Why?</summary>
                         <div className="pb-2 pt-1"><RuleList ids={e.ruleIds} /></div>
                       </details>
-                      {editable && <ExerciseTools dayId={day.id} exerciseId={e.exerciseId} name={e.name} />}
+                      {editable && <ExerciseTools dayId={day.id} exerciseId={e.exerciseId} name={e.name} sets={e.sets} />}
                     </div>
                   </li>
                 ))}

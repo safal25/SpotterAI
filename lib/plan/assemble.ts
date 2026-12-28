@@ -1,6 +1,7 @@
 import type { Profile } from "@/lib/profile";
 import { candidatesFor, type Candidate } from "./candidates";
-import { buildSkeleton, dayMinutes, type Skeleton, type SkeletonDay, type SkeletonSlot } from "./skeleton";
+import { dayMinutes } from "./minutes";
+import { buildSkeleton, type Skeleton, type SkeletonDay, type SkeletonSlot } from "./skeleton";
 import { reasonFor } from "./reasons";
 import { SLOTS, type PlanDay, type PlannedExercise, type WorkoutPlan } from "./types";
 

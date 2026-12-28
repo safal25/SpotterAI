@@ -5,13 +5,15 @@ import { Barbell } from "@/components/barbell";
 import { BurnCounter, BurnWhy } from "@/components/burn";
 import { RuleNote } from "@/components/why";
 import type { RuleId } from "@/data/rules";
-import { deleteSet, finishToday, logSet } from "@/lib/actions";
+import { changeToday, finishToday, logSets, undoSets } from "@/lib/actions";
+import { adjustDay, draftsAfterUndo, fillRows, MOST_SETS, setRows, type Draft, type Row, type TodayChange, type TodayChanges } from "@/lib/coach/adjust";
 import { addBurn, burnedBySets, dayBurn, setsIn, shown, type Burn } from "@/lib/coach/calories";
 import type { PlannedExercise } from "@/lib/plan/types";
 import { setsText } from "@/lib/voice/entries";
 import { Voice } from "./voice";
 
 type Log = { exerciseId: string; setNo: number; reps: number; weightKg: number | null };
+type Progress = { logs: Log[]; changes: TodayChanges };
 export type Item = PlannedExercise & {
   load: "barbell" | "weight" | "bodyweight";
   steps: string[];
@@ -20,27 +22,33 @@ export type Item = PlannedExercise & {
   target: { weightKg: number | null; reps: number; reason: string; ruleId: RuleId } | null;
 };
 const OFFLINE = "That didn't save. Check your connection and try again.";
+const LINK = "min-h-11 cursor-pointer font-bold underline underline-offset-4 disabled:opacity-50";
 
-export function Workout({ scheduledFor, items, saved, minutes, weightKg, burnedEarlier }: {
-  scheduledFor: string; items: Item[]; saved: Log[]; minutes: number; weightKg: number;
+export function Workout({ scheduledFor, items: planned, saved, savedChanges, minutes, weightKg, burnedEarlier }: {
+  /** As planned. Today's changes are applied here. */
+  items: Item[]; minutes: number;
+  scheduledFor: string; saved: Log[]; savedChanges: TodayChanges; weightKg: number;
   /** From workouts already finished today */
   burnedEarlier: Burn | null;
 }) {
   const router = useRouter();
-  const [logs, setLogs] = useState(saved);
+  const [{ logs, changes }, setProgress] = useState<Progress>({ logs: saved, changes: savedChanges });
   const [error, setError] = useState("");
   const [finishing, finish] = useTransition();
+  const [restoring, restore] = useTransition();
+  const { exercises: items, removed, minutes: minutesToday } = adjustDay(planned, changes);
   const doneSets = (id: string) => logs.filter((l) => l.exerciseId === id).length;
   const current = items.find((e) => doneSets(e.exerciseId) < e.sets)?.exerciseId ?? null;
   const [picked, setPicked] = useState<string | null>(null);
   const open = picked ?? current;
   const left = items.filter((e) => doneSets(e.exerciseId) < e.sets).length;
-  const day = dayBurn(weightKg, minutes);
-  const soFar = shown(burnedBySets(day, setsIn(items), logs.length));
+  // A set is worth the same whatever changes today, so the counter never jumps.
+  const burnOf = (sets: number) => burnedBySets(dayBurn(weightKg, minutes), setsIn(planned), sets);
+  const soFar = shown(burnOf(logs.length));
 
   return (
     <>
-      <p className="mt-4 text-mute">About {minutes} minutes. Warm up for 5 first, and stop each set with 2 or 3 reps left.</p>
+      {items.length > 0 && <p className="mt-4 text-mute">About {minutesToday} minutes. Warm up for 5 first, and stop each set with 2 or 3 reps left.</p>}
       <ol className="mt-3 grid gap-3">
         {items.map((e) => (
           <ExerciseCard
@@ -50,13 +58,40 @@ export function Workout({ scheduledFor, items, saved, minutes, weightKg, burnedE
             onToggle={() => setPicked(open === e.exerciseId ? "" : e.exerciseId)}
             logs={logs.filter((l) => l.exerciseId === e.exerciseId)}
             scheduledFor={scheduledFor}
-            onLogs={(next, complete) => {
-              setLogs(next);
-              if (complete) setPicked(null);
+            onProgress={(next) => {
+              setProgress(next);
+              // Finished or removed: move on to the next exercise.
+              const now = adjustDay(planned, next.changes).exercises.find((x) => x.exerciseId === e.exerciseId);
+              if (!now || next.logs.filter((l) => l.exerciseId === e.exerciseId).length >= now.sets) setPicked(null);
             }}
           />
         ))}
       </ol>
+      {items.length === 0 && <p className="mt-4">You&apos;ve removed every exercise for today. Put one back to log it.</p>}
+      {removed.length > 0 && (
+        <ul className="mt-3" aria-label="Removed today">
+          {removed.map((e) => (
+            <li key={e.exerciseId} className="flex items-center justify-between gap-3 text-mute">
+              <span>Removed today: {e.name}</span>
+              <button
+                type="button"
+                className={`${LINK} shrink-0 text-ink`}
+                disabled={restoring}
+                aria-label={`Put back ${e.name}`}
+                onClick={() =>
+                  restore(async () => {
+                    const res = await changeToday(scheduledFor, { type: "restore", exerciseId: e.exerciseId }).catch(() => null);
+                    setError(!res ? OFFLINE : res.ok ? "" : res.error);
+                    if (res?.ok) setProgress(res);
+                  })
+                }
+              >
+                Put back
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <section className="mt-6">
         {error && <p role="alert" className="mb-2 text-red">{error}</p>}
         <button
@@ -76,22 +111,52 @@ export function Workout({ scheduledFor, items, saved, minutes, weightKg, burnedE
       </section>
       <Voice
         scheduledFor={scheduledFor}
-        items={items.map(({ exerciseId, name, unit }) => ({ exerciseId, name, unit }))}
-        onSaved={(next) => { setLogs(next); setPicked(null); }}
-        top={logs.length > 0 && <BurnCounter soFar={soFar} day={day} total={burnedEarlier && addBurn(burnedEarlier, soFar)} />}
+        items={planned.map(({ exerciseId, name, unit }) => ({ exerciseId, name, unit }))}
+        onSaved={({ logs, changes }) => { setProgress({ logs, changes }); setPicked(null); }}
+        top={logs.length > 0 && <BurnCounter soFar={soFar} day={burnOf(setsIn(items))} total={burnedEarlier && addBurn(burnedEarlier, soFar)} />}
         more={logs.length > 0 && <BurnWhy inBar className="min-w-0 open:w-full" />}
       />
     </>
   );
 }
 
-function ExerciseCard({ item, open, onToggle, logs, scheduledFor, onLogs }: {
-  item: Item; open: boolean; onToggle: () => void; logs: Log[]; scheduledFor: string; onLogs: (l: Log[], complete: boolean) => void;
+function ExerciseCard({ item, open, onToggle, logs, scheduledFor, onProgress }: {
+  item: Item; open: boolean; onToggle: () => void; logs: Log[]; scheduledFor: string; onProgress: (p: Progress) => void;
 }) {
   const { target, last } = item;
   const complete = logs.length >= item.sets;
   const weight = target?.weightKg ?? last.find((s) => s.weightKg)?.weightKg ?? null;
-  const rows = Math.min(12, Math.max(item.sets, ...logs.map((l) => l.setNo)));
+  const { rows: count, least } = setRows(item, logs);
+  const start = { kg: String(weight ?? ""), reps: String(target?.reps ?? item.repLow) };
+  const [drafts, setDrafts] = useState<Record<number, Draft>>({});
+  const rows = fillRows(count, start, logs, drafts);
+  const left = rows.filter((r) => !r.logged);
+  const [error, setError] = useState<{ n?: number; text: string } | null>(null);
+  const [pending, begin] = useTransition();
+
+  const run = (action: () => ReturnType<typeof logSets>, n?: number, after?: () => void) =>
+    begin(async () => {
+      const res = await action().catch(() => null);
+      if (!res?.ok) return setError({ n, text: res ? res.error : OFFLINE });
+      setError(null);
+      after?.();
+      onProgress({ logs: res.logs, changes: res.changes });
+    });
+  const log = (which: Row[]) => {
+    const empty = item.load !== "bodyweight" && which.find((r) => !r.kg.trim());
+    if (empty) return setError({ n: empty.n, text: "Enter the weight you lifted." });
+    run(
+      () => logSets(scheduledFor, which.map((r) => ({ exerciseId: item.exerciseId, setNo: r.n, reps: number(r.reps), weightKg: r.kg.trim() ? number(r.kg) : null }))),
+      which.length === 1 ? which[0].n : undefined,
+    );
+  };
+  const undo = (n?: number) =>
+    run(
+      () => undoSets(scheduledFor, item.exerciseId, n),
+      n,
+      () => setDrafts(draftsAfterUndo(rows, start, drafts, n ? [n] : logs.map((l) => l.setNo))),
+    );
+  const change = (c: TodayChange) => run(() => changeToday(scheduledFor, c));
   return (
     <li className={`rounded-xl bg-card ${complete ? "opacity-80" : ""}`}>
       <h2>
@@ -125,20 +190,30 @@ function ExerciseCard({ item, open, onToggle, logs, scheduledFor, onLogs }: {
           {last.length > 0 && <p className="text-mute">Last time: {setsText(last, item.unit)}</p>}
 
           <div className="mt-3 grid gap-2">
-            {Array.from({ length: rows }, (_, i) => {
-              const log = logs.find((l) => l.setNo === i + 1);
-              return (
-                <SetRow
-                  key={`${i + 1}-${log ? `${log.reps}-${log.weightKg}` : "new"}-${logs.at(-1)?.weightKg ?? ""}`}
-                  n={i + 1}
-                  item={item}
-                  log={log}
-                  weight={logs.at(-1)?.weightKg ?? weight}
-                  scheduledFor={scheduledFor}
-                  onLogs={(next) => onLogs(next, next.filter((l) => l.exerciseId === item.exerciseId).length >= item.sets)}
-                />
-              );
-            })}
+            {rows.map((row) => (
+              <SetRow
+                key={row.n}
+                row={row}
+                item={item}
+                pending={pending}
+                error={error?.n === row.n ? error.text : ""}
+                onType={(draft) => { setDrafts({ ...drafts, [row.n]: { ...drafts[row.n], ...draft } }); setError(null); }}
+                onLog={() => log([row])}
+                onUndo={() => undo(row.n)}
+              />
+            ))}
+          </div>
+          {error && !rows.some((r) => r.n === error.n) && <p role="alert" className="mt-2 text-red">{error.text}</p>}
+          {left.length > 1 && (
+            <button type="button" className="btn mt-3 w-full border-2 border-ink" disabled={pending} onClick={() => log(left)}>
+              {pending ? "Saving…" : logs.length ? `Log the other ${left.length} sets` : `Log all ${left.length} sets`}
+            </button>
+          )}
+          <div className="mt-1 flex flex-wrap gap-x-5">
+            {count < MOST_SETS && <button type="button" className={LINK} disabled={pending} onClick={() => change({ type: "sets", exerciseId: item.exerciseId, sets: count + 1 })}>Add a set</button>}
+            {count > least && <button type="button" className={LINK} disabled={pending} onClick={() => change({ type: "sets", exerciseId: item.exerciseId, sets: count - 1 })}>Remove a set</button>}
+            {logs.length > 1 && <button type="button" className={LINK} disabled={pending} onClick={() => undo()}>Undo all</button>}
+            {logs.length === 0 && <button type="button" className={`${LINK} text-mute`} disabled={pending} onClick={() => change({ type: "remove", exerciseId: item.exerciseId })}>Remove exercise</button>}
           </div>
 
           <details className="mt-2">
@@ -168,27 +243,12 @@ function ExerciseCard({ item, open, onToggle, logs, scheduledFor, onLogs }: {
   );
 }
 
-function SetRow({ n, item, log, weight, scheduledFor, onLogs }: {
-  n: number; item: Item; log?: Log; weight: number | null; scheduledFor: string; onLogs: (l: Log[]) => void;
+const number = (s: string) => Number(s.replace(",", "."));
+
+function SetRow({ row, item, pending, error, onType, onLog, onUndo }: {
+  row: Row; item: Item; pending: boolean; error: string; onType: (d: Draft) => void; onLog: () => void; onUndo: () => void;
 }) {
-  const [kg, setKg] = useState(String(log?.weightKg ?? weight ?? ""));
-  const [reps, setReps] = useState(String(log?.reps ?? item.target?.reps ?? item.repLow));
-  const [error, setError] = useState("");
-  const [pending, start] = useTransition();
-  const number = (s: string) => Number(s.replace(",", "."));
-
-  const run = (action: () => ReturnType<typeof logSet>) =>
-    start(async () => {
-      const res = await action().catch(() => null);
-      if (!res?.ok) return setError(res ? res.error : OFFLINE);
-      setError("");
-      onLogs(res.logs);
-    });
-  const save = () => {
-    if (item.load !== "bodyweight" && !kg.trim()) return setError("Enter the weight you lifted.");
-    run(() => logSet(scheduledFor, { exerciseId: item.exerciseId, setNo: n, reps: number(reps), weightKg: kg.trim() ? number(kg) : null }));
-  };
-
+  const { n, logged } = row;
   const box = "min-h-12 w-full min-w-0 rounded-lg border border-line px-2 text-center font-display text-2xl font-semibold disabled:border-transparent disabled:bg-floor";
   return (
     <div>
@@ -196,20 +256,20 @@ function SetRow({ n, item, log, weight, scheduledFor, onLogs }: {
         <span className="font-display text-xl text-mute">{n}</span>
         <label className="relative">
           <span className="sr-only">Set {n} weight in kg{item.load === "bodyweight" ? ", if you added any" : ""}</span>
-          <input className={`${box} pr-8`} inputMode="decimal" placeholder={item.load === "bodyweight" ? "body" : ""} value={kg} disabled={Boolean(log) || pending} onChange={(e) => setKg(e.target.value)} />
+          <input className={`${box} pr-8`} inputMode="decimal" placeholder={item.load === "bodyweight" ? "body" : ""} value={row.kg} disabled={logged || pending} onChange={(e) => onType({ kg: e.target.value })} />
           <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-sm text-mute">kg</span>
         </label>
         <label className="relative">
           <span className="sr-only">Set {n} {item.unit === "sec" ? "seconds" : "reps"}</span>
-          <input className={`${box} pr-10`} inputMode="numeric" value={reps} disabled={Boolean(log) || pending} onChange={(e) => setReps(e.target.value)} />
+          <input className={`${box} pr-10`} inputMode="numeric" value={row.reps} disabled={logged || pending} onChange={(e) => onType({ reps: e.target.value })} />
           <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-sm text-mute">{item.unit}</span>
         </label>
-        {log ? (
-          <button type="button" className="min-h-12 cursor-pointer rounded-lg font-bold text-mute underline underline-offset-4" disabled={pending} aria-label={`Undo set ${n}`} onClick={() => run(() => deleteSet(scheduledFor, item.exerciseId, n))}>
+        {logged ? (
+          <button type="button" className="min-h-12 cursor-pointer rounded-lg font-bold text-mute underline underline-offset-4" disabled={pending} aria-label={`Undo set ${n}`} onClick={onUndo}>
             Undo
           </button>
         ) : (
-          <button type="button" className="min-h-12 cursor-pointer rounded-lg bg-ink font-bold text-white disabled:opacity-50" disabled={pending} aria-label={`Log set ${n}`} onClick={save}>
+          <button type="button" className="min-h-12 cursor-pointer rounded-lg bg-ink font-bold text-white disabled:opacity-50" disabled={pending} aria-label={`Log set ${n}`} onClick={onLog}>
             {pending ? "…" : "Log"}
           </button>
         )}

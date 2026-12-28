@@ -1,6 +1,6 @@
 import type { Profile } from "@/lib/profile";
 import { candidatesFor, isAllowed } from "./candidates";
-import { dayMinutes } from "./skeleton";
+import { dayMinutes } from "./minutes";
 import { SLOTS, type Region, type SlotId, type WorkoutPlan } from "./types";
 
 export const MUSCLES = ["Chest", "Back", "Shoulders", "Quads", "Hamstrings", "Glutes", "Biceps", "Triceps", "Calves", "Core"] as const;

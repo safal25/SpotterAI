@@ -8,10 +8,11 @@ import { requireUser } from "./auth";
 import { attempt, type Result } from "./attempt";
 import { addDays, isDate, today } from "./dates";
 import { createDemo } from "./demo";
+import { adjustDay, MOST_SETS, type TodayChange } from "./coach/adjust";
 import { applyEdit, alternatives, type Edit } from "./plan/edit";
 import { validatePlan } from "./plan/validate";
 import { accountSchema, profileSchema } from "./profile";
-import { finishWorkout, getPlan, getProfile, removeSet, saveSets, UserError, type SetRow } from "./store";
+import { changeWorkout, finishWorkout, getPlan, getProfile, removeSets, saveSets, UserError, type Progress } from "./store";
 import { getExercise } from "./exercises";
 import { spokenReply } from "./voice/entries";
 import { loggableSlot } from "./store";
@@ -145,22 +146,34 @@ export async function confirmPlan(startDate: string): Promise<Result> {
 
 const setInput = z.object({
   exerciseId: z.string().max(120),
-  setNo: z.number().int().min(1).max(12).optional(),
+  setNo: z.number().int().min(1).max(MOST_SETS).optional(),
   reps: z.number("Enter the reps").int("Reps must be a whole number").min(1, "Enter at least 1 rep").max(600, "Check the reps"),
   weightKg: z.number("Enter the weight").min(0, "Weight can't be below 0").max(500, "Check the weight").nullable(),
 });
 const slotDate = z.string().refine(isDate, "Refresh the page and try again.");
 
-export async function logSet(scheduledFor: string, input: z.infer<typeof setInput>): Promise<Result<{ logs: SetRow[] }>> {
+const tapInput = z.array(setInput.required({ setNo: true })).min(1).max(MOST_SETS);
+
+export async function logSets(scheduledFor: string, input: z.infer<typeof tapInput>): Promise<Result<Progress>> {
   const user = await requireUser();
-  return attempt(async () => ({
-    logs: await saveSets(user.id, slotDate.parse(scheduledFor), [setInput.parse(input)], "tap"),
-  }));
+  return attempt(() => saveSets(user.id, slotDate.parse(scheduledFor), tapInput.parse(input), "tap"));
 }
 
-export async function deleteSet(scheduledFor: string, exerciseId: string, setNo: number): Promise<Result<{ logs: SetRow[] }>> {
+/** Undoes one set, or all of them if no number is given. */
+export async function undoSets(scheduledFor: string, exerciseId: string, setNo?: number): Promise<Result<Progress>> {
   const user = await requireUser();
-  return attempt(async () => ({ logs: await removeSet(user.id, slotDate.parse(scheduledFor), exerciseId, setNo) }));
+  return attempt(() => removeSets(user.id, slotDate.parse(scheduledFor), z.string().parse(exerciseId), z.number().int().optional().parse(setNo)));
+}
+
+const changeInput = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("sets"), exerciseId: z.string(), sets: z.number().int() }),
+  z.object({ type: z.enum(["remove", "restore"]), exerciseId: z.string() }),
+]);
+
+/** Changes today's workout only. Lasting changes go through the plan page. */
+export async function changeToday(scheduledFor: string, input: TodayChange): Promise<Result<Progress>> {
+  const user = await requireUser();
+  return attempt(() => changeWorkout(user.id, slotDate.parse(scheduledFor), changeInput.parse(input)));
 }
 
 const voiceInput = z
@@ -168,19 +181,20 @@ const voiceInput = z
   .min(1)
   .max(10);
 
-export async function saveVoice(scheduledFor: string, input: z.infer<typeof voiceInput>): Promise<Result<{ logs: SetRow[]; reply: string }>> {
+export async function saveVoice(scheduledFor: string, input: z.infer<typeof voiceInput>): Promise<Result<Progress & { reply: string }>> {
   const user = await requireUser();
   return attempt(async () => {
     const entries = voiceInput.parse(input);
     const date = slotDate.parse(scheduledFor);
     const { day } = await loggableSlot(user.id, date);
-    const logs = await saveSets(user.id, date, entries.flatMap((e) => e.sets.map((s) => ({ exerciseId: e.exerciseId, ...s }))), "voice");
+    const { logs, changes } = await saveSets(user.id, date, entries.flatMap((e) => e.sets.map((s) => ({ exerciseId: e.exerciseId, ...s }))), "voice");
     const planned = (id: string) => day.exercises.find((e) => e.exerciseId === id);
-    const next = day.exercises
+    const next = adjustDay(day.exercises, changes).exercises
       .map((e) => ({ name: e.name, left: e.sets - logs.filter((l) => l.exerciseId === e.exerciseId).length }))
       .find((e) => e.left > 0);
     return {
       logs,
+      changes,
       reply: spokenReply(
         entries.map((e) => ({
           name: planned(e.exerciseId)?.name ?? getExercise(e.exerciseId)?.name ?? "Exercise",

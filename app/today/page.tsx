@@ -36,7 +36,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <p className="text-mute">{formatDay(date)}{open.slot.scheduledFor !== date && `, doing ${formatDay(open.slot.scheduledFor)}'s workout early`}</p>
         <h1 className="font-display text-5xl font-semibold leading-none">{open.slot.day.title}</h1>
         <StreakLine streak={streak} />
-        <Workout key={open.slot.scheduledFor} scheduledFor={open.slot.scheduledFor} items={items} saved={open.logs} minutes={open.slot.day.minutes} weightKg={profile.weightKg} burnedEarlier={burnedToday} />
+        <Workout key={open.slot.scheduledFor} scheduledFor={open.slot.scheduledFor} items={items} saved={open.logs} savedChanges={open.changes} minutes={open.slot.day.minutes} weightKg={profile.weightKg} burnedEarlier={burnedToday} />
       </Shell>
     );
   }
@@ -46,7 +46,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     <Shell user={user} tab="today">
       <p className="text-mute">{formatDay(date)}</p>
       {doneToday && burnedToday ? (
-        <Done workout={doneToday} items={await getSummary(user.id, doneToday)} streak={streak} burned={burnedToday} several={state.finishedToday > 1} />
+        <Done workout={doneToday} {...await getSummary(user.id, doneToday)} streak={streak} burned={burnedToday} several={state.finishedToday > 1} />
       ) : (
         <>
           <h1 className="font-display text-5xl font-semibold leading-none">{slot || !next || next.plan.startDate! <= date ? "Rest day" : "You're all set"}</h1>

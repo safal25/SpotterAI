@@ -5,7 +5,7 @@ import { OFFLINE } from "@/components/use-run";
 import { WEEKDAYS } from "@/lib/dates";
 import type { Edit } from "@/lib/plan/edit";
 
-export function ExerciseTools({ dayId, exerciseId, name }: { dayId: string; exerciseId: string; name: string }) {
+export function ExerciseTools({ dayId, exerciseId, name, sets }: { dayId: string; exerciseId: string; name: string; sets: number }) {
   const [options, setOptions] = useState<{ id: string; name: string; equipment: string }[] | null>(null);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
@@ -26,6 +26,17 @@ export function ExerciseTools({ dayId, exerciseId, name }: { dayId: string; exer
       if (res?.ok) setOptions(null);
     });
 
+  const step = (by: number, label: string) => (
+    <button
+      type="button"
+      className="size-11 cursor-pointer rounded-lg bg-floor font-display text-2xl font-semibold leading-none disabled:cursor-default disabled:opacity-40"
+      disabled={pending || sets + by < 2 || sets + by > 5}
+      aria-label={`${label} of ${name}`}
+      onClick={() => edit({ type: "sets", dayId, exerciseId, sets: sets + by })}
+    >
+      {by > 0 ? "+" : "−"}
+    </button>
+  );
   const link = "min-h-11 cursor-pointer font-bold underline underline-offset-4 disabled:opacity-50";
   return (
     <>
@@ -35,6 +46,11 @@ export function ExerciseTools({ dayId, exerciseId, name }: { dayId: string; exer
       <button type="button" className={`${link} text-mute`} disabled={pending} aria-label={`Remove ${name}`} onClick={() => edit({ type: "remove", dayId, exerciseId })}>
         Remove
       </button>
+      <div className="flex items-center gap-2">
+        {step(-1, "One set less")}
+        <span className="min-w-12 text-center font-bold">{sets} sets</span>
+        {step(1, "One more set")}
+      </div>
       {error && <p role="alert" className="w-full pb-2 text-red">{error}</p>}
       {options && (
         <div className="w-full pb-2">

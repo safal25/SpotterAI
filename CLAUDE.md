@@ -51,11 +51,13 @@ After changing `db/schema.ts`: `npm run db:generate`, then `npm run db:migrate`.
 - Diet plans are never made for people who are pregnant, breastfeeding, diabetic, or have kidney disease or a doctor's diet. That answer is not saved.
 - People change their details only through `saveAccount`. Better Auth's own `/update-user` is off because it would skip our checks.
 - No email service, so there is no email confirmation and no forgotten-password reset. Demo accounts can't change their email or password.
+- Changes on the Today screen (sets, removed exercises) are for that workout only and live in `workouts.today_changes`, applied by `lib/coach/adjust.ts`. Next targets and calories per set still use the plan's sets, so doing less can't raise a target or move the counter. Lasting changes go through the plan page.
 - Voice: hold to talk, confirm the sets, hear a short reply. No live calls.
 - No web search while the app runs.
 - The ACSM PDF stays out of the repo because of its licence. Paraphrase and cite it.
 
 ## Status
+Dec 28: people can log all sets of an exercise at once, add or remove sets, and remove an exercise for the day. The plan page has + and − for sets.
 Dec 27: the diet plan has a Modern style, calories, macros and optional whey. The app is called SpotterAI, and has a profile page with password change and log out. The plan, the logging screen and the Today page show extra calories burned.
 Dec 26: signup, questionnaire, workout plan, review chat, tap and voice logging, targets, streak, diet plan and demo account are built.
 Next: after-workout review, progress charts, moving missed workouts, Hindi replies.
