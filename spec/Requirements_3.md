@@ -1,6 +1,11 @@
 # After-workout review
 
-**Status: parked on Dec 27, 2026. Designed, but not built yet.**
+**Status: built on Dec 28, 2026.** What differs from the design below:
+- Sarvam picks between the safe options, but code writes the note. In testing, the model got facts wrong in it.
+- Doing fewer sets than planned twice in a row also suggests a change, and "removed today" counts as skipped.
+- After an accepted change, that lift's count starts again. "Keep as is" never silences pain.
+- After any pain, only the pain is dealt with, so nothing adds work that day.
+- People can change their answers until they accept or keep a suggestion.
 
 ## Context
 

@@ -11,7 +11,8 @@ import { createDemo } from "./demo";
 import { adjustDay, MOST_SETS, type TodayChange } from "./coach/adjust";
 import { applyEdit, alternatives, type Edit } from "./plan/edit";
 import { validatePlan } from "./plan/validate";
-import { accountSchema, profileSchema } from "./profile";
+import { accountSchema, AREAS, profileSchema, type Area } from "./profile";
+import { decide, markBetter, type ReviewView } from "./reviews";
 import { changeWorkout, finishWorkout, getPlan, getProfile, removeSets, saveSets, UserError, type Progress } from "./store";
 import { getExercise } from "./exercises";
 import { spokenReply } from "./voice/entries";
@@ -212,6 +213,24 @@ export async function finishToday(scheduledFor: string): Promise<Result> {
   return attempt(async () => {
     await finishWorkout(user.id, slotDate.parse(scheduledFor));
     revalidatePath("/today");
+    return {};
+  });
+}
+
+export async function answerSuggestion(workoutId: string, suggestionId: string, choice: "accepted" | "kept"): Promise<Result<{ review: ReviewView }>> {
+  const user = await requireUser();
+  return attempt(async () => {
+    const review = await decide(user.id, z.uuid().parse(workoutId), z.string().max(4).parse(suggestionId), z.enum(["accepted", "kept"]).parse(choice));
+    if (choice === "accepted") revalidatePath("/", "layout");
+    return { review };
+  });
+}
+
+export async function areaIsBetter(area: Area): Promise<Result> {
+  const user = await requireUser();
+  return attempt(async () => {
+    await markBetter(user.id, z.enum(Object.keys(AREAS) as [Area, ...Area[]]).parse(area));
+    revalidatePath("/", "layout");
     return {};
   });
 }

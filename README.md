@@ -8,6 +8,7 @@ Built for the Hit the Gym track of the Sarvam Year-End Hackathon 2026.
 
 - **Every number has a source.** Tap "Why?" on any exercise or meal to see the rule behind it, with the page number. Rules we made up ourselves are labelled as ours.
 - **What you log changes your next session.** Fixed, tested rules set your next weight and reps. The model never guesses them.
+- **It thinks about your plan after every workout.** Two quick answers, tapped or spoken, plus your logs. If a lift is stuck, an exercise keeps being skipped or a joint hurts, it suggests a change, and you accept or keep your plan.
 - **It works around injuries.** Exercises that load a sore area are left out, and the coach can't add them back.
 - **Allergies are checked by code, never by the model.** Every dish lists its ingredients. Telling the coach about an allergy removes that food from the whole week before the model replies.
 - **It works without the model.** If Sarvam is unreachable, plans still get built and tap logging still works.
@@ -16,7 +17,7 @@ Built for the Hit the Gym track of the Sarvam Year-End Hackathon 2026.
 
 | Product | Used for |
 |---|---|
-| Sarvam 105B (`sarvam-105b`) | Picking exercises and dishes, changing both plans in chat through tools, turning speech into sets |
+| Sarvam 105B (`sarvam-105b`) | Picking exercises and dishes, changing both plans in chat through tools, turning speech into sets, reading how a workout felt, choosing between plan changes after a workout |
 | Saaras v4 (`saaras:v4`) | Speech to text in mixed Hindi and English |
 | Bulbul v4 Flash (`bulbul:v4-flash`) | Speaking the confirmation after a voice log |
 
@@ -28,6 +29,13 @@ All calls are in [`lib/sarvam.ts`](lib/sarvam.ts).
 2. Code shortlists safe exercises for each movement, based on equipment, experience and injuries.
 3. Sarvam 105B picks from each shortlist. The reasons shown are written by code, so they are always true of that exercise.
 4. Code checks the finished plan. Anything that breaks a rule is replaced.
+
+## How the after-workout review works
+
+1. People say or tap how hard it was and whether anything hurt. They check what was heard before it's used. Only the answers are saved, never their words or the recording.
+2. Code compares the workout with earlier ones and lists the safe options, such as another exercise or one set fewer. Most workouts need no change.
+3. Sarvam 105B picks the option that suits the person. Code writes the reasons.
+4. If a joint hurts, code works around it for the whole week. Chest pain, dizziness or trouble breathing gets a message to stop and get medical help, and the plan stays the same.
 
 ## How a diet plan is made
 
@@ -57,6 +65,7 @@ npm run check        # types, lint and unit tests, all at once
 npm run eval:plans   # real Sarvam calls: six people, every plan must be valid
 npm run eval:voice   # real Sarvam calls: 35 spoken phrases, no wrong set may go unflagged
 npm run eval:chat    # real Sarvam calls: five requests to the workout coach, checks what changed
+npm run eval:review  # real Sarvam calls: 15 spoken answers and six reviews, no pain may be misread unflagged
 npm run eval:diet    # real Sarvam calls: 11 people and 13 requests to the diet coach
 ```
 

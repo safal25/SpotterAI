@@ -16,6 +16,7 @@
     "eval:plans": "node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-plans.ts",
     "eval:voice": "node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-voice.ts",
     "eval:chat": "node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-chat.ts",
+    "eval:review": "node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-review.ts",
     "eval:diet": "node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-diet.ts"
   },
   "dependencies": {

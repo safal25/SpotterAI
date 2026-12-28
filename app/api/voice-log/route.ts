@@ -1,12 +1,11 @@
 import { withUser } from "@/lib/api";
+import { heardAudio } from "@/lib/audio";
 import { isDate } from "@/lib/dates";
-import { transcribe } from "@/lib/sarvam";
 import { expectedFor, loggableSlot, UserError } from "@/lib/store";
 import { fixSoundAlikes } from "@/lib/voice/entries";
 import { parseLog } from "@/lib/voice/parse-log";
 
 export const maxDuration = 120;
-const MAX_BYTES = 4_000_000;
 
 /**
  * Two steps, so people see their own words while the sets are worked out:
@@ -20,15 +19,8 @@ export const POST = (req: Request) =>
     const { day } = await loggableSlot(userId, date);
 
     const text = form.get("text");
-    const audio = form.get("audio");
-    if (typeof text !== "string" || !text.trim()) {
-      if (!(audio instanceof Blob) || audio.size < 1000) throw new UserError("That was too short to hear. Hold the button while you talk.");
-      if (audio.size > MAX_BYTES) throw new UserError("That recording is too long. Keep it under 30 seconds.");
-      const ext = audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : audio.type.includes("wav") ? "wav" : "webm";
-      const transcript = await transcribe(userId, audio, `log.${ext}`, day.exercises.map((e) => e.name));
-      if (!transcript) throw new UserError("We couldn't hear any words. Try again a little closer to the phone.");
-      return Response.json({ transcript });
-    }
+    if (typeof text !== "string" || !text.trim())
+      return Response.json({ transcript: await heardAudio(userId, form.get("audio"), day.exercises.map((e) => e.name)) });
 
     const transcript = text.trim().slice(0, 1500);
     const [parsed, expected] = await Promise.all([parseLog(userId, transcript, day.exercises), expectedFor(userId, day)]);

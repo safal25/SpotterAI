@@ -36,6 +36,9 @@ function perform(ex: PlannedExercise, target: { weightKg: number | null; reps: n
   });
 }
 
+/** One lift in today's workout has kept falling short, so the after-workout review has something to suggest. */
+const STRUGGLES = 2;
+
 /** Creates a guest with three weeks of sample history, built by the same rules real users get. */
 export async function createDemo(): Promise<void> {
   const start = new Date(`${today()}T00:00:00+05:30`);
@@ -79,13 +82,15 @@ export async function createDemo(): Promise<void> {
       });
       day.exercises.forEach((ex, i) => {
         const weightKg = loadType(ex.exerciseId) === "bodyweight" ? null : (START_KG[ex.slot] ?? 10);
-        const sets = perform(ex, best.get(ex.exerciseId) ?? { weightKg, reps: ex.repLow }, session, i);
+        const goal = best.get(ex.exerciseId) ?? { weightKg, reps: ex.repLow };
+        const short = i === STRUGGLES && day.weekday === weekdayOf(now);
+        const sets = perform(ex, goal, session, i).map((s, n, all) => (short ? { ...s, reps: ex.repLow - (n === all.length - 1 ? 2 : 0) } : s));
         sets.forEach((s, n) => setRows.push({ workoutId: id, exerciseId: ex.exerciseId, setNo: n + 1, ...s, via: "tap" }));
-        const goal = nextTarget({
+        const next = nextTarget({
           repLow: ex.repLow, repHigh: ex.repHigh, plannedSets: ex.sets, unit: ex.unit,
           lowerBody: isLowerBody(ex.slot), sets, previous: last.get(ex.exerciseId),
         });
-        if (goal) best.set(ex.exerciseId, goal);
+        if (next) best.set(ex.exerciseId, next);
         last.set(ex.exerciseId, sets);
       });
       session += 1;

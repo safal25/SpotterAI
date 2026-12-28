@@ -5,6 +5,7 @@ import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
 import { formatDay } from "@/lib/dates";
 import { getExercise, imageUrls, loadType } from "@/lib/exercises";
+import { getReview } from "@/lib/reviews";
 import { getProfile, getSummary, getToday, nextStep } from "@/lib/store";
 import { Done } from "./done";
 import { StreakLine } from "./streak";
@@ -46,7 +47,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     <Shell user={user} tab="today">
       <p className="text-mute">{formatDay(date)}</p>
       {doneToday && burnedToday ? (
-        <Done workout={doneToday} {...await getSummary(user.id, doneToday)} streak={streak} burned={burnedToday} several={state.finishedToday > 1} />
+        <Done workout={doneToday} {...await getSummary(user.id, doneToday)} streak={streak} burned={burnedToday} several={state.finishedToday > 1} review={await getReview(doneToday.id)} />
       ) : (
         <>
           <h1 className="font-display text-5xl font-semibold leading-none">{slot || !next || next.plan.startDate! <= date ? "Rest day" : "You're all set"}</h1>

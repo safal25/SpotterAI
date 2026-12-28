@@ -4,9 +4,11 @@ import {
 } from "drizzle-orm/pg-core";
 import type { RuleId } from "@/data/rules";
 import type { TodayChanges } from "@/lib/coach/adjust";
+import type { Effort } from "@/lib/coach/answers";
+import type { Suggestion } from "@/lib/coach/review";
 import type { DietPlan, DietPrefs } from "@/lib/diet/types";
 import type { WorkoutPlan } from "@/lib/plan/types";
-import type { Diet, Equipment, Experience, Goal, Profile } from "@/lib/profile";
+import type { Area, Diet, Equipment, Experience, Goal, Profile } from "@/lib/profile";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const created = () => at("created_at").notNull().defaultNow();
@@ -197,6 +199,25 @@ export const targets = pgTable(
     updatedAt: at("updated_at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.exerciseId] })],
+);
+
+/** The after-workout review: their answers, what was suggested and what they chose. Never their words or the recording. */
+export const reviews = pgTable(
+  "reviews",
+  {
+    workoutId: uuid("workout_id").primaryKey().references(() => workouts.id, { onDelete: "cascade" }),
+    userId: owner(),
+    effort: text("effort").$type<Effort>(),
+    sore: jsonb("sore").$type<Area[]>().notNull().default([]),
+    elsewhere: boolean("elsewhere").notNull().default(false),
+    redFlag: boolean("red_flag").notNull().default(false),
+    note: text("note").notNull(),
+    suggestions: jsonb("suggestions").$type<Suggestion[]>().notNull().default([]),
+    /** rules: the model wasn't available. code: there was nothing to pick from. */
+    pickedBy: text("picked_by").$type<"sarvam-105b" | "rules" | "code">().notNull(),
+    createdAt: created(),
+  },
+  (t) => [index("reviews_by_user").on(t.userId, t.createdAt)],
 );
 
 /** Daily count of Sarvam calls per user, to protect the shared credit balance. */

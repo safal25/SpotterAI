@@ -38,7 +38,7 @@ Local Postgres for development. Neon Free (Singapore) and Vercel Hobby for the l
 - Dates are `YYYY-MM-DD` strings in Indian time (`lib/dates.ts`).
 
 ## Commands
-`npm run check` runs types, lint and tests together. `tests/diet-sweep` builds thousands of diet plans, with one file per diet so they run at the same time. `npm run eval:plans`, `eval:voice`, `eval:chat` and `eval:diet` call the real Sarvam API. Run them one at a time because they share the rate limit.
+`npm run check` runs types, lint and tests together. `tests/diet-sweep` builds thousands of diet plans, with one file per diet so they run at the same time. `npm run eval:plans`, `eval:voice`, `eval:chat`, `eval:review` and `eval:diet` call the real Sarvam API. Run them one at a time because they share the rate limit.
 After changing `db/schema.ts`: `npm run db:generate`, then `npm run db:migrate`.
 
 ## Decisions
@@ -52,12 +52,14 @@ After changing `db/schema.ts`: `npm run db:generate`, then `npm run db:migrate`.
 - People change their details only through `saveAccount`. Better Auth's own `/update-user` is off because it would skip our checks.
 - No email service, so there is no email confirmation and no forgotten-password reset. Demo accounts can't change their email or password.
 - Changes on the Today screen (sets, removed exercises) are for that workout only and live in `workouts.today_changes`, applied by `lib/coach/adjust.ts`. Next targets and calories per set still use the plan's sets, so doing less can't raise a target or move the counter. Lasting changes go through the plan page.
+- After-workout review (`lib/coach/review.ts`): code decides when to suggest a change, finds the safe options and writes every word shown. `sarvam-105b` only picks an option. It wrote the note at first, but got facts wrong. Accepting makes a new version of the plan, so past workouts keep theirs.
+- Pain answers: code does the swaps, never the model. `lib/coach/words.ts` double-checks spoken answers and asks when unsure. Reading them needs `reason`; with a schema the model once took "knee theek hai" (knee is fine) as pain. Their words and recordings are never saved.
 - Voice: hold to talk, confirm the sets, hear a short reply. No live calls.
 - No web search while the app runs.
 - The ACSM PDF stays out of the repo because of its licence. Paraphrase and cite it.
 
 ## Status
-Dec 28: people can log all sets of an exercise at once, add or remove sets, and remove an exercise for the day. The plan page has + and − for sets.
+Dec 28: people can log all sets of an exercise at once, add or remove sets, and remove an exercise for the day. The plan page has + and − for sets. After a workout, the review suggests up to 2 plan changes, and sore areas can be marked as better on the profile page.
 Dec 27: the diet plan has a Modern style, calories, macros and optional whey. The app is called SpotterAI, and has a profile page with password change and log out. The plan, the logging screen and the Today page show extra calories burned.
 Dec 26: signup, questionnaire, workout plan, review chat, tap and voice logging, targets, streak, diet plan and demo account are built.
-Next: after-workout review, progress charts, moving missed workouts, Hindi replies.
+No new features after Dec 28. Not built: progress charts, moving missed workouts, Hindi replies, weekly review.

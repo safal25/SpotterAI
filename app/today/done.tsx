@@ -4,14 +4,17 @@ import { RuleNote } from "@/components/why";
 import { burnText, type Burn } from "@/lib/coach/calories";
 import type { Streak } from "@/lib/coach/streak";
 import { loadType } from "@/lib/exercises";
+import type { ReviewView } from "@/lib/reviews";
 import type { getSummary, WorkoutRow } from "@/lib/store";
 import { setsText } from "@/lib/voice/entries";
+import { Review } from "./review";
 import { StreakLine } from "./streak";
 
-export function Done({ workout, items, removed, streak, burned, several }: Awaited<ReturnType<typeof getSummary>> & {
+export function Done({ workout, items, removed, streak, burned, several, review }: Awaited<ReturnType<typeof getSummary>> & {
   workout: WorkoutRow; streak: Streak;
   /** The whole day's extra calories. `several` means more than one workout was finished today. */
   burned: Burn; several: boolean;
+  review: ReviewView | null;
 }) {
   const hit = ([5, 10, 30, 60, 100] as number[]).includes(streak.current);
   return (
@@ -35,6 +38,7 @@ export function Done({ workout, items, removed, streak, burned, several }: Await
         )}
       </dl>
       <BurnWhy className="mt-1" />
+      <Review key={workout.id} workoutId={workout.id} saved={review} />
 
       <h2 className="mt-5 font-display text-3xl font-semibold leading-none">Next time</h2>
       <ul className="mt-3 grid gap-3">

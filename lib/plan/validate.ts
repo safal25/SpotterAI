@@ -25,6 +25,9 @@ const WORKS: Record<SlotId, Partial<Record<Muscle, number>>> = {
   core: { Core: 1 },
 };
 
+/** Movements that mainly train a muscle. */
+export const slotsFor = (muscle: Muscle) => (Object.keys(WORKS) as SlotId[]).filter((s) => WORKS[s][muscle] === 1);
+
 export function weeklySets(plan: WorkoutPlan): Record<Muscle, number> {
   const out = Object.fromEntries(MUSCLES.map((m) => [m, 0])) as Record<Muscle, number>;
   for (const day of plan.days)

@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { HoldToTalk } from "@/components/hold-to-talk";
 import { Working } from "@/components/working";
 import { saveVoice } from "@/lib/actions";
 import type { TodayChanges } from "@/lib/coach/adjust";
@@ -8,10 +9,8 @@ import { LISTENING, READING } from "@/lib/voice/progress";
 
 type Log = { exerciseId: string; setNo: number; reps: number; weightKg: number | null };
 type Heard = { transcript: string; entries: VoiceEntry[]; unclear: string[]; notes: string[] };
-type Stage = "idle" | "starting" | "recording" | "reading" | "review" | "saving";
+type Stage = "idle" | "reading" | "review" | "saving";
 
-const MAX_MS = 29_000; // Sarvam accepts up to 30 seconds
-const TAP_MS = 400; // A quick tap records until the next tap
 /** A silent clip. Playing it during the tap lets iPhones play the reply later. */
 const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
 
@@ -30,20 +29,6 @@ export function Voice({ scheduledFor, items, onSaved, top, more }: {
   const [words, setWords] = useState("");
   /** The last thing we heard by voice, so it is still treated as speech if it is sent again */
   const spokenWords = useRef("");
-  const recorder = useRef<MediaRecorder | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pressedAt = useRef(0);
-  const released = useRef(false);
-
-  const stop = () => {
-    if (timer.current) clearTimeout(timer.current);
-    if (recorder.current?.state === "recording") recorder.current.stop();
-  };
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-    recorder.current?.stream.getTracks().forEach((t) => t.stop());
-  }, []);
-
   async function send<T>(fields: Record<string, string | Blob>, ifBusy = ""): Promise<T | null> {
     const body = new FormData();
     body.set("scheduledFor", scheduledFor);
@@ -83,48 +68,12 @@ export function Voice({ scheduledFor, items, onSaved, top, more }: {
     return true;
   }
 
-  async function record() {
+  const startOver = () => {
     setError("");
     setSaid("");
     setHeard(null);
     setTyping(false);
-    setStage("starting");
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, echoCancellation: true } });
-    } catch (e) {
-      setStage("idle");
-      setError(e instanceof DOMException && e.name === "NotAllowedError"
-        ? "SpotterAI needs the microphone. Allow it in your browser settings, or type your sets instead."
-        : "We couldn't find a microphone. You can type your sets instead.");
-      return;
-    }
-    const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t));
-    const rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48_000 } : undefined);
-    const chunks: Blob[] = [];
-    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    rec.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
-      void readAudio(new Blob(chunks, { type: rec.mimeType }));
-    };
-    recorder.current = rec;
-    rec.start();
-    // The permission prompt steals the press, so start counting from here.
-    pressedAt.current = Date.now();
-    timer.current = setTimeout(stop, MAX_MS);
-    setStage("recording");
-  }
-
-  const press = () => {
-    if (stage === "recording") return stop();
-    if (stage !== "idle" && stage !== "review") return;
-    released.current = false;
-    void record();
-  };
-  const release = () => {
-    if (released.current) return;
-    released.current = true;
-    if (stage === "recording" && Date.now() - pressedAt.current > TAP_MS) stop();
+    setStage("idle");
   };
 
   async function save() {
@@ -155,8 +104,7 @@ export function Voice({ scheduledFor, items, onSaved, top, more }: {
 
   const itemOf = (id: string) => items.find((i) => i.exerciseId === id);
   const drop = (id: string) => setHeard((h) => h && { ...h, entries: h.entries.filter((e) => e.exerciseId !== id) });
-  const recording = stage === "recording";
-  const label = { idle: "Hold and say your sets", starting: "Starting the microphone…", recording: "Listening. Let go when you're done", reading: "One moment…", review: "Hold to say it again", saving: "Saving…" }[stage];
+  const label = { idle: "Hold and say your sets", reading: "One moment…", review: "Hold to say it again", saving: "Saving…" }[stage];
 
   return (
     <section aria-label="Log by voice" className="sticky bottom-0 -mx-4 mt-6 border-t border-line bg-floor px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
@@ -205,20 +153,7 @@ export function Voice({ scheduledFor, items, onSaved, top, more }: {
           <button className="btn bg-ink text-white" disabled={stage === "reading" || !text.trim()}>{stage === "reading" ? "Reading…" : "Read"}</button>
         </form>
       ) : (
-        <button
-          type="button"
-          onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); press(); } }}
-          onPointerUp={release}
-          onPointerCancel={release}
-          onPointerLeave={release}
-          onContextMenu={(e) => e.preventDefault()}
-          onClick={(e) => { if (e.detail === 0) press(); }}
-          disabled={stage === "reading" || stage === "saving"}
-          className={`btn min-h-14 w-full touch-none select-none text-lg text-white ${recording ? "bg-ink" : "bg-red"}`}
-        >
-          <span className={`size-3 rounded-full bg-white ${recording ? "animate-pulse" : ""}`} aria-hidden />
-          {label}
-        </button>
+        <HoldToTalk label={label} disabled={stage === "reading" || stage === "saving"} onStart={startOver} onAudio={(audio) => void readAudio(audio)} onFail={setError} />
       )}
       <div className="mt-1 flex flex-wrap items-start justify-between gap-x-4">
         <button type="button" className="min-h-11 cursor-pointer text-mute underline underline-offset-4" onClick={() => { setTyping(!typing); setError(""); }}>
